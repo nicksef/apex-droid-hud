@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>A.P.E.X. Intelligence — Humanoid View (Eye Track)</title>
+  <title>A.P.E.X. Intelligence — Realistic Humanoid View</title>
   <style>
     * {
       margin: 0;
@@ -178,7 +178,7 @@
   <!-- Three.js -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 
-  <!-- Real Eye & Head Tracking via MediaPipe Face Landmarker (loaded as ES module) -->
+  <!-- Real Eye & Head Tracking via MediaPipe Face Landmarker -->
   <script type="module">
     import {
       FaceLandmarker,
@@ -242,7 +242,7 @@
     const scene = new THREE.Scene();
 
     const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 100);
-    let camRadius = window.innerWidth < 650 ? 7.1 : 5.5;
+    let camRadius = window.innerWidth < 650 ? 7.2 : 5.5;
     let camTheta = 0;
     let camPhi = 0.04;
 
@@ -257,7 +257,7 @@
     const bustGroup = new THREE.Group();
     worldGroup.add(bustGroup);
 
-    // Tracking state (head rotation + eye pupil offset + blink)
+    // Tracking state
     let targetLookX = 0, targetLookY = 0;
     let currentLookX = 0, currentLookY = 0;
     let targetEyeX = 0, targetEyeY = 0;
@@ -275,7 +275,7 @@
       camera.position.x = camRadius * Math.sin(camTheta) * Math.cos(camPhi);
       camera.position.y = 0.12 + camRadius * Math.sin(camPhi);
       camera.position.z = camRadius * Math.cos(camTheta) * Math.cos(camPhi);
-      camera.lookAt(0, 0.05, 0);
+      camera.lookAt(0, 0.04, 0);
     }
     updateCamera();
 
@@ -286,8 +286,8 @@
       if (!camActive) {
         targetLookX = ((e.clientX / window.innerWidth) - 0.5) * 0.52;
         targetLookY = ((e.clientY / window.innerHeight) - 0.5) * 0.26;
-        targetEyeX = ((e.clientX / window.innerWidth) - 0.5) * 0.06;
-        targetEyeY = -((e.clientY / window.innerHeight) - 0.5) * 0.03;
+        targetEyeX = ((e.clientX / window.innerWidth) - 0.5) * 0.055;
+        targetEyeY = -((e.clientY / window.innerHeight) - 0.5) * 0.025;
       }
       if (!isDragging) return;
       camTheta -= (e.clientX - prevX) * 0.0065;
@@ -369,23 +369,19 @@
       if (!results || !results.faceLandmarks || results.faceLandmarks.length === 0) return;
 
       const lm = results.faceLandmarks[0];
-      // Nose tip (landmark 1) drives smooth head turn (mirrored for webcam)
       const nose = lm[1];
       targetLookX = (0.5 - nose.x) * 1.1;
       targetLookY = (nose.y - 0.5) * 0.65;
 
-      // Iris landmarks (468 = left iris center, 473 = right iris center)
-      // Compare iris position to eye corners (33/133 and 362/263) for gaze
       if (lm.length > 473) {
         const lOuter = lm[33], lInner = lm[133], lIris = lm[468];
-        const lRatioX = (lIris.x - lOuter.x) / (lInner.x - lOuter.x + 1e-5); // ~0.5 center
+        const lRatioX = (lIris.x - lOuter.x) / (lInner.x - lOuter.x + 1e-5);
         const rOuter = lm[263], rInner = lm[362], rIris = lm[473];
         const rRatioX = (rIris.x - rInner.x) / (rOuter.x - rInner.x + 1e-5);
         const avgGazeX = ((lRatioX - 0.5) + (rRatioX - 0.5)) * 0.5;
-        targetEyeX = Math.max(-0.07, Math.min(0.07, -avgGazeX * 0.22));
+        targetEyeX = Math.max(-0.06, Math.min(0.06, -avgGazeX * 0.22));
       }
 
-      // Blendshapes for live eye blink mirroring
       if (results.faceBlendshapes && results.faceBlendshapes.length > 0) {
         const shapes = results.faceBlendshapes[0].categories;
         const bL = shapes.find(s => s.categoryName === 'eyeBlinkLeft');
@@ -457,10 +453,10 @@
     hudRingsGroup.position.set(0, 0.96, -0.85);
     worldGroup.add(hudRingsGroup);
     const ringSpecs = [
-      { r: 1.08, op: 0.26, color: 0x38cfff },
-      { r: 1.32, op: 0.15, color: 0x2299ee },
-      { r: 1.60, op: 0.20, color: 0x38cfff },
-      { r: 1.92, op: 0.10, color: 0x2288dd }
+      { r: 1.08, op: 0.24, color: 0x38cfff },
+      { r: 1.32, op: 0.14, color: 0x2299ee },
+      { r: 1.60, op: 0.18, color: 0x38cfff },
+      { r: 1.92, op: 0.09, color: 0x2288dd }
     ];
     const hudRings = ringSpecs.map((spec, idx) => {
       const pts = [];
@@ -502,7 +498,7 @@
       waveLines.push({ line, yBase, rowNorm });
     }
 
-    // 3. Sculpted Human Bust Geometry
+    // 3. REALISTIC HIGH-DEFINITION HUMAN ANATOMY (Profile + Front + Jaw + Ears + Collarbones + Deltoids)
     function gaussian(x, mu, sig) {
       return Math.exp(-0.5 * Math.pow((x - mu) / sig, 2));
     }
@@ -513,91 +509,119 @@
       const side = Math.cos(angle);
       const absSide = Math.abs(side);
 
-      if (y > 0.24) {
-        const t = (y - 0.24) / 1.72;
+      if (y > 0.22) {
+        // HUMAN HEAD: natural proportions (narrow chin, defined jaw angle, cheekbones, fuller skull)
+        const t = (y - 0.22) / 1.74; // 0 = chin tip, 1 = top of crown
         if (t >= 1) return { x: 0, y, z: 0, valid: false };
-        if (t < 0.14) {
-          const u = t / 0.14;
-          rx = 0.12 + Math.pow(u, 0.62) * 0.24;
-          rz = 0.18 + Math.pow(u, 0.65) * 0.26;
-        } else if (t < 0.36) {
-          const u = (t - 0.14) / 0.22;
-          rx = 0.36 + Math.pow(u, 0.85) * 0.24;
-          rz = 0.44 + Math.pow(u, 0.82) * 0.26;
-        } else if (t < 0.68) {
-          const u = (t - 0.36) / 0.32;
-          rx = 0.60 + Math.sin(u * Math.PI) * 0.055;
-          rz = 0.70 + Math.sin(u * Math.PI) * 0.04;
+
+        if (t < 0.13) {
+          const u = t / 0.13;
+          rx = 0.09 + Math.pow(u, 0.58) * 0.25;
+          rz = 0.14 + Math.pow(u, 0.60) * 0.28;
+        } else if (t < 0.34) {
+          // Crisp tapering jawline from chin to gonion (jaw corner)
+          const u = (t - 0.13) / 0.21;
+          rx = 0.34 + Math.pow(u, 0.88) * 0.25;
+          rz = 0.42 + Math.pow(u, 0.82) * 0.27;
+        } else if (t < 0.64) {
+          // Cheekbones -> temples -> forehead
+          const u = (t - 0.34) / 0.30;
+          rx = 0.59 + Math.sin(u * Math.PI) * 0.05;
+          rz = 0.69 + Math.sin(u * Math.PI) * 0.045;
         } else {
-          const u = (t - 0.68) / 0.32;
+          // Natural rounded cranial dome
+          const u = (t - 0.64) / 0.36;
           const dome = Math.sqrt(Math.max(0, 1 - u * u));
-          rx = 0.60 * dome;
-          rz = 0.70 * dome;
+          rx = 0.59 * dome;
+          rz = 0.69 * dome;
         }
-      } else if (y > -0.44) {
-        const t = (y + 0.44) / 0.68;
-        const trapSlope = Math.pow(Math.max(0, 1 - t), 2.1) * 0.42;
-        const neckPinch = Math.sin(t * Math.PI) * -0.025;
-        rx = 0.31 + trapSlope + neckPinch;
-        rz = 0.31 + Math.pow(1 - t, 2.0) * 0.14;
+      } else if (y > -0.46) {
+        // HUMAN NECK: slender column with natural trapezius slope into shoulders
+        const t = (y + 0.46) / 0.68; // 0 = collar base, 1 = under jaw
+        const trapSlope = Math.pow(Math.max(0, 1 - t), 2.2) * 0.46;
+        const neckPinch = Math.sin(t * Math.PI) * -0.028;
+        rx = 0.285 + trapSlope + neckPinch;
+        rz = 0.295 + Math.pow(1 - t, 2.0) * 0.15;
       } else {
-        const t = (-0.44 - y) / 1.50;
-        if (t < 0.22) {
-          const u = t / 0.22;
-          const slope = Math.pow(u, 0.68);
-          rx = 0.73 + slope * 1.15;
-          rz = 0.45 + slope * 0.18;
-        } else if (t < 0.48) {
-          const u = (t - 0.22) / 0.26;
-          rx = 1.88 + Math.sin(u * Math.PI) * 0.14;
-          rz = 0.63 + Math.sin(u * Math.PI) * 0.08;
+        // HUMAN SHOULDERS, DELTOIDS & UPPER TORSO
+        const t = (-0.46 - y) / 1.48; // 0 = neck/trap base, 1 = mid-chest
+        if (t < 0.20) {
+          const u = t / 0.20;
+          const slope = Math.pow(u, 0.65);
+          rx = 0.745 + slope * 1.18;
+          rz = 0.445 + slope * 0.19;
+        } else if (t < 0.46) {
+          const u = (t - 0.20) / 0.26;
+          rx = 1.925 + Math.sin(u * Math.PI) * 0.15;
+          rz = 0.635 + Math.sin(u * Math.PI) * 0.085;
         } else {
-          const u = (t - 0.48) / 0.52;
-          rx = 1.88 - u * 0.18;
-          rz = 0.63 - u * 0.08;
+          const u = (t - 0.46) / 0.54;
+          rx = 1.925 - u * 0.20;
+          rz = 0.635 - u * 0.085;
         }
       }
 
       let x = side * rx;
       let z = front * rz;
 
-      if (y > 0.72 && y < 1.24 && absSide > 0.90) {
-        const earBump = gaussian(y, 0.98, 0.14) * gaussian(front, -0.08, 0.25) * 0.075;
+      // Sculpt ears on the left/right sides of the head
+      if (y > 0.70 && y < 1.24 && absSide > 0.88) {
+        const earBump = gaussian(y, 0.97, 0.145) * gaussian(front, -0.08, 0.24) * 0.085;
         x += Math.sign(side) * earBump;
       }
-      if (y > 0.26 && front < 0) {
-        z -= gaussian(y, 1.12, 0.34) * Math.pow(-front, 1.6) * 0.09;
+
+      // Natural back-of-head occipital curve
+      if (y > 0.24 && front < 0) {
+        z -= gaussian(y, 1.12, 0.34) * Math.pow(-front, 1.6) * 0.11;
       }
-      if (y > 0.26 && y < 1.88 && front > 0) {
-        const brow = gaussian(y, 1.32, 0.068) * gaussian(x, 0, 0.42) * 0.078;
-        const eyeL = gaussian(x, -0.21, 0.10) * gaussian(y, 1.18, 0.062) * -0.11;
-        const eyeR = gaussian(x,  0.21, 0.10) * gaussian(y, 1.18, 0.062) * -0.11;
-        const ballL = gaussian(x, -0.21, 0.052) * gaussian(y, 1.17, 0.034) * 0.045;
-        const ballR = gaussian(x,  0.21, 0.052) * gaussian(y, 1.17, 0.034) * 0.045;
-        const noseBridge = gaussian(x, 0, 0.06) * gaussian(y, 1.06, 0.15) * 0.115;
-        const noseTip = gaussian(x, 0, 0.07) * gaussian(y, 0.88, 0.065) * 0.15;
-        const noseWings = (gaussian(x, -0.085, 0.045) + gaussian(x, 0.085, 0.045)) * gaussian(y, 0.85, 0.04) * 0.048;
-        const cheekL = gaussian(x, -0.32, 0.13) * gaussian(y, 0.98, 0.11) * 0.062;
-        const cheekR = gaussian(x,  0.32, 0.13) * gaussian(y, 0.98, 0.11) * 0.062;
-        const upperLip = gaussian(x, 0, 0.155) * gaussian(y, 0.69, 0.03) * 0.055;
-        const lowerLip = gaussian(x, 0, 0.14) * gaussian(y, 0.60, 0.032) * 0.06;
-        const mouthLine = gaussian(x, 0, 0.17) * gaussian(y, 0.645, 0.015) * -0.052;
-        const chin = gaussian(x, 0, 0.125) * gaussian(y, 0.40, 0.08) * 0.065;
-        z += Math.pow(front, 2.2) * (brow + eyeL + eyeR + ballL + ballR + noseBridge + noseTip + noseWings + cheekL + cheekR + upperLip + lowerLip + mouthLine + chin);
+
+      // Detailed HUMAN facial anatomy on the front side
+      if (y > 0.24 && y < 1.88 && front > 0) {
+        const brow = gaussian(y, 1.32, 0.064) * gaussian(x, 0, 0.40) * 0.088;
+        const eyeL = gaussian(x, -0.205, 0.098) * gaussian(y, 1.175, 0.062) * -0.118;
+        const eyeR = gaussian(x,  0.205, 0.098) * gaussian(y, 1.175, 0.062) * -0.118;
+        const ballL = gaussian(x, -0.205, 0.05) * gaussian(y, 1.168, 0.032) * 0.048;
+        const ballR = gaussian(x,  0.205, 0.05) * gaussian(y, 1.168, 0.032) * 0.048;
+        const noseBridge = gaussian(x, 0, 0.056) * gaussian(y, 1.06, 0.15) * 0.128;
+        const noseTip = gaussian(x, 0, 0.066) * gaussian(y, 0.88, 0.062) * 0.165;
+        const noseWings = (gaussian(x, -0.082, 0.042) + gaussian(x, 0.082, 0.042)) * gaussian(y, 0.845, 0.038) * 0.052;
+        const philtrum = gaussian(x, 0, 0.025) * gaussian(y, 0.765, 0.042) * -0.022;
+        const cheekL = gaussian(x, -0.32, 0.125) * gaussian(y, 0.97, 0.105) * 0.068;
+        const cheekR = gaussian(x,  0.32, 0.125) * gaussian(y, 0.97, 0.105) * 0.068;
+        const upperLip = gaussian(x, 0, 0.15) * gaussian(y, 0.688, 0.028) * 0.058;
+        const lowerLip = gaussian(x, 0, 0.135) * gaussian(y, 0.598, 0.030) * 0.064;
+        const mouthLine = gaussian(x, 0, 0.168) * gaussian(y, 0.642, 0.015) * -0.056;
+        const chin = gaussian(x, 0, 0.118) * gaussian(y, 0.39, 0.075) * 0.072;
+        // Subtle hollow below cheekbones for sculpted jawline
+        const hollowL = gaussian(x, -0.36, 0.11) * gaussian(y, 0.72, 0.11) * -0.032;
+        const hollowR = gaussian(x,  0.36, 0.11) * gaussian(y, 0.72, 0.11) * -0.032;
+
+        const frontMask = Math.pow(front, 2.2);
+        z += frontMask * (
+          brow + eyeL + eyeR + ballL + ballR +
+          noseBridge + noseTip + noseWings + philtrum +
+          cheekL + cheekR + hollowL + hollowR +
+          upperLip + lowerLip + mouthLine + chin
+        );
       }
-      if (y <= 0.24 && y > -0.44 && front > 0.2) {
-        const tendonL = gaussian(x + (0.24 - y) * 0.28, 0, 0.055) * 0.025;
-        const tendonR = gaussian(x - (0.24 - y) * 0.28, 0, 0.055) * 0.025;
-        const larynx = gaussian(x, 0, 0.055) * gaussian(y, -0.06, 0.08) * 0.022;
+
+      // Neck tendons & Adam's apple
+      if (y <= 0.22 && y > -0.46 && front > 0.2) {
+        const tendonL = gaussian(x + (0.22 - y) * 0.28, 0, 0.052) * 0.028;
+        const tendonR = gaussian(x - (0.22 - y) * 0.28, 0, 0.052) * 0.028;
+        const larynx = gaussian(x, 0, 0.052) * gaussian(y, -0.06, 0.075) * 0.024;
         z += Math.pow(front, 1.5) * (tendonL + tendonR + larynx);
       }
-      if (y <= -0.44 && y >= -1.85 && front > 0.05) {
-        const clav = gaussian(y, -0.62, 0.055) * (gaussian(x, -0.52, 0.34) + gaussian(x, 0.52, 0.34)) * 0.075;
-        const sternum = gaussian(x, 0, 0.15) * gaussian(y, -1.02, 0.38) * -0.065;
-        const pecL = gaussian(x, -0.58, 0.36) * gaussian(y, -1.18, 0.28) * 0.095;
-        const pecR = gaussian(x,  0.58, 0.36) * gaussian(y, -1.18, 0.28) * 0.095;
+
+      // Collarbones, sternum dip, and pectoral muscles
+      if (y <= -0.46 && y >= -1.85 && front > 0.05) {
+        const clav = gaussian(y, -0.62, 0.052) * (gaussian(x, -0.54, 0.36) + gaussian(x, 0.54, 0.36)) * 0.082;
+        const sternum = gaussian(x, 0, 0.15) * gaussian(y, -1.04, 0.38) * -0.072;
+        const pecL = gaussian(x, -0.60, 0.36) * gaussian(y, -1.20, 0.28) * 0.105;
+        const pecR = gaussian(x,  0.60, 0.36) * gaussian(y, -1.20, 0.28) * 0.105;
         z += Math.pow(front, 1.4) * (clav + sternum + pecL + pecR);
       }
+
       return { x, y, z, valid: true };
     }
 
@@ -605,11 +629,11 @@
     bustGroup.add(contourLinesGroup);
 
     const targetPositions = [], startPositions = [], colors = [], phases = [], isFaceZone = [], isMouthZone = [], lineMeshes = [];
-    const numRings = 72, yMin = -1.94, yMax = 1.96;
+    const numRings = 80, yMin = -1.94, yMax = 1.96; // denser horizontal contour rings
 
     for (let r = 0; r < numRings; r++) {
       const y = yMin + (r / (numRings - 1)) * (yMax - yMin);
-      const segs = y > 0.24 ? 104 : 80;
+      const segs = y > 0.22 ? 112 : 84;
       const ringPts = [], ringCols = [];
       let hasValid = false;
 
@@ -624,8 +648,8 @@
         const faceDist = Math.hypot(x * 1.18, (y - 1.00) * 1.32);
 
         let cr, cg, cb, faceBlend = 0;
-        if (onFront && faceDist < 0.56) {
-          faceBlend = Math.pow(1 - faceDist / 0.56, 0.82);
+        if (onFront && faceDist < 0.54) {
+          faceBlend = Math.pow(1 - faceDist / 0.54, 0.85);
           cr = THREE.MathUtils.lerp(0.05, 1.0, faceBlend);
           cg = THREE.MathUtils.lerp(0.72, 0.62, faceBlend);
           cb = THREE.MathUtils.lerp(1.0, 0.08, faceBlend);
@@ -634,7 +658,7 @@
           cr = 0.04 * rim; cg = 0.68 * rim; cb = 1.0 * rim;
         }
 
-        const mouthFlag = (onFront && Math.abs(x) < 0.175 && y > 0.57 && y < 0.72) ? 1 : 0;
+        const mouthFlag = (onFront && Math.abs(x) < 0.17 && y > 0.56 && y < 0.72) ? 1 : 0;
         ringPts.push(x, y, z);
         ringCols.push(cr, cg, cb);
 
@@ -665,6 +689,33 @@
       }
     }
 
+    // Subtle vertical meridian wireframe lines along the face for 3D sculptural human definition
+    const meridianAngles = [
+      Math.PI * 0.5,         // center profile (forehead -> nose -> lips -> chin)
+      Math.PI * 0.5 - 0.28,  // inner right cheek/eye
+      Math.PI * 0.5 + 0.28,  // inner left cheek/eye
+      Math.PI * 0.5 - 0.58,  // outer right jaw/cheekbone
+      Math.PI * 0.5 + 0.58   // outer left jaw/cheekbone
+    ];
+    const meridianLines = [];
+    meridianAngles.forEach(ang => {
+      const mPts = [];
+      for (let s = 0; s <= 44; s++) {
+        const y = 0.26 + (s / 44) * 1.66;
+        const p = getHumanPoint(y, ang);
+        if (p.valid) mPts.push(new THREE.Vector3(p.x, p.y, p.z));
+      }
+      if (mPts.length > 2) {
+        const mGeo = new THREE.BufferGeometry().setFromPoints(mPts);
+        const mMat = new THREE.LineBasicMaterial({
+          color: 0x33ccff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending
+        });
+        const mLine = new THREE.Line(mGeo, mMat);
+        contourLinesGroup.add(mLine);
+        meridianLines.push(mLine);
+      }
+    });
+
     // Aura mist particles
     const auraCount = 1900;
     for (let i = 0; i < auraCount; i++) {
@@ -686,12 +737,12 @@
     particleGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(startPositions), 3));
     particleGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     const particleMat = new THREE.PointsMaterial({
-      size: 0.034, vertexColors: true, transparent: true, opacity: 0.88,
+      size: 0.032, vertexColors: true, transparent: true, opacity: 0.88,
       blending: THREE.AdditiveBlending, depthWrite: false, map: blueGlowTex
     });
     bustGroup.add(new THREE.Points(particleGeo, particleMat));
 
-    // Glowing Eye Iris Sprites that follow your gaze and blink with you!
+    // Glowing Eye Iris Sprites (gaze + blink tracking)
     const eyeMatL = new THREE.SpriteMaterial({
       map: blueGlowTex, color: 0xb8f6ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false
     });
@@ -700,8 +751,8 @@
     });
     const eyeSpriteL = new THREE.Sprite(eyeMatL);
     const eyeSpriteR = new THREE.Sprite(eyeMatR);
-    eyeSpriteL.position.set(-0.21, 1.18, 0.69);
-    eyeSpriteR.position.set( 0.21, 1.18, 0.69);
+    eyeSpriteL.position.set(-0.205, 1.175, 0.69);
+    eyeSpriteR.position.set( 0.205, 1.175, 0.69);
     bustGroup.add(eyeSpriteL);
     bustGroup.add(eyeSpriteR);
 
@@ -784,7 +835,7 @@
       const arr = posAttr.array;
 
       const waveSpeed = (mode === 'thinking' ? 4.4 : mode === 'speaking' ? 7.6 : 1.6) + voiceLevel * 6.0;
-      const waveAmp = (mode === 'speaking' ? 0.045 : mode === 'thinking' ? 0.022 : 0.008) + voiceLevel * 0.08;
+      const waveAmp = (mode === 'speaking' ? 0.042 : mode === 'thinking' ? 0.020 : 0.007) + voiceLevel * 0.075;
 
       for (let i = 0; i < totalParticles; i++) {
         const i3 = i * 3;
@@ -793,17 +844,19 @@
         const z = THREE.MathUtils.lerp(startPositions[i3 + 2], targetPositions[i3 + 2], ease);
         const phase = phases[i];
         const speakOpen = (mode === 'speaking' ? Math.abs(Math.sin(elapsed * 9.0)) * 0.025 : 0) + voiceLevel * 0.032;
-        const mouthShift = isMouthZone[i] * (y < 0.645 ? -speakOpen : speakOpen * 0.35);
+        const mouthShift = isMouthZone[i] * (y < 0.642 ? -speakOpen : speakOpen * 0.35);
 
-        arr[i3] = x + Math.sin(elapsed * 1.1 + phase) * 0.005;
+        arr[i3] = x + Math.sin(elapsed * 1.1 + phase) * 0.004;
         arr[i3 + 1] = y + Math.cos(elapsed * 0.9 + phase) * 0.003 + mouthShift;
         arr[i3 + 2] = z + isFaceZone[i] * Math.sin(elapsed * waveSpeed + phase) * waveAmp;
       }
       posAttr.needsUpdate = true;
 
-      // Contour lines
-      const lineAlpha = Math.max(0, (ease - 0.3) / 0.7) * (0.60 + voiceLevel * 0.2);
+      // Contour & meridian lines
+      const lineAlpha = Math.max(0, (ease - 0.3) / 0.7) * (0.62 + voiceLevel * 0.18);
       lineMeshes.forEach(l => { l.material.opacity = lineAlpha; });
+      const meridAlpha = Math.max(0, (ease - 0.35) / 0.65) * 0.22;
+      meridianLines.forEach(m => { m.material.opacity = meridAlpha; });
 
       // Concentric HUD Rings
       const ringReveal = Math.max(0, (ease - 0.45) / 0.55);
@@ -841,10 +894,10 @@
       bustGroup.position.y = Math.sin(elapsed * 0.75) * 0.03;
 
       const eyeReveal = Math.max(0, (ease - 0.35) / 0.65);
-      eyeSpriteL.position.set(-0.21 + currentEyeX, 1.18 + currentEyeY, 0.70);
-      eyeSpriteR.position.set( 0.21 + currentEyeX, 1.18 + currentEyeY, 0.70);
-      eyeSpriteL.scale.set(0.18, Math.max(0.018, 0.14 * (1 - currentBlinkL)), 1);
-      eyeSpriteR.scale.set(0.18, Math.max(0.018, 0.14 * (1 - currentBlinkR)), 1);
+      eyeSpriteL.position.set(-0.205 + currentEyeX, 1.175 + currentEyeY, 0.70);
+      eyeSpriteR.position.set( 0.205 + currentEyeX, 1.175 + currentEyeY, 0.70);
+      eyeSpriteL.scale.set(0.175, Math.max(0.018, 0.135 * (1 - currentBlinkL)), 1);
+      eyeSpriteR.scale.set(0.175, Math.max(0.018, 0.135 * (1 - currentBlinkR)), 1);
       eyeMatL.opacity = eyeReveal * 0.95;
       eyeMatR.opacity = eyeReveal * 0.95;
 
@@ -854,8 +907,8 @@
         mode === 'thinking' ? 1 + Math.sin(elapsed * 5.2) * 0.12 :
         1 + Math.sin(elapsed * 2.1) * 0.06;
       const vPulse = basePulse + voiceLevel * 0.52;
-      faceCoreSprite.scale.set(1.38 * vPulse, 1.12 * vPulse, 1);
-      faceCoreMat.opacity = Math.max(0, (ease - 0.25) / 0.75) * Math.min(0.95, 0.76 + voiceLevel * 0.3);
+      faceCoreSprite.scale.set(1.36 * vPulse, 1.10 * vPulse, 1);
+      faceCoreMat.opacity = Math.max(0, (ease - 0.25) / 0.75) * Math.min(0.95, 0.72 + voiceLevel * 0.3);
 
       const cPulse = 1 + Math.sin(elapsed * 2.4 + 0.8) * 0.09 + voiceLevel * 0.22;
       chestCoreSprite.scale.set(1.55 * cPulse, 1.55 * cPulse, 1);
