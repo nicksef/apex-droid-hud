@@ -193,7 +193,7 @@
     const scene = new THREE.Scene();
 
     const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 100);
-    let camRadius = window.innerWidth < 650 ? 7.0 : 5.4;
+    let camRadius = window.innerWidth < 650 ? 7.1 : 5.5;
     let camTheta = 0;
     let camPhi = 0.04;
 
@@ -222,7 +222,7 @@
       camera.position.x = camRadius * Math.sin(camTheta) * Math.cos(camPhi);
       camera.position.y = 0.12 + camRadius * Math.sin(camPhi);
       camera.position.z = camRadius * Math.cos(camTheta) * Math.cos(camPhi);
-      camera.lookAt(0, 0.08, 0);
+      camera.lookAt(0, 0.05, 0);
     }
     updateCamera();
 
@@ -392,10 +392,10 @@
     hudRingsGroup.position.set(0, 0.96, -0.85);
     worldGroup.add(hudRingsGroup);
     const ringSpecs = [
-      { r: 1.08, op: 0.28, color: 0x38cfff },
-      { r: 1.32, op: 0.16, color: 0x2299ee },
-      { r: 1.60, op: 0.22, color: 0x38cfff },
-      { r: 1.92, op: 0.11, color: 0x2288dd }
+      { r: 1.08, op: 0.26, color: 0x38cfff },
+      { r: 1.32, op: 0.15, color: 0x2299ee },
+      { r: 1.60, op: 0.20, color: 0x38cfff },
+      { r: 1.92, op: 0.10, color: 0x2288dd }
     ];
     const hudRings = ringSpecs.map((spec, idx) => {
       const pts = [];
@@ -437,91 +437,123 @@
       waveLines.push({ line, yBase, rowNorm });
     }
 
-    // 3. REALISTIC ANATOMICAL HUMANOID HEAD, FACE, NECK & SHOULDERS
+    // 3. REALISTIC ANATOMICAL HUMAN BUST (Head + Ears + Neck + Broad Shoulders + Upper Chest)
     function gaussian(x, mu, sig) {
       return Math.exp(-0.5 * Math.pow((x - mu) / sig, 2));
     }
 
     function getHumanPoint(y, angle) {
-      // Base cross-section radii (rx = width, rz = depth)
       let rx = 0, rz = 0;
-      if (y > 0.26) {
-        // Head: cranium -> temples -> cheekbones -> jaw -> chin
-        const t = (y - 0.26) / 1.72; // 0 = chin tip, 1 = top of head
+      const front = Math.sin(angle);
+      const side = Math.cos(angle);
+      const absSide = Math.abs(side);
+
+      if (y > 0.24) {
+        // HUMAN HEAD: narrower jaw/chin, fuller upper cranium, flatter back of skull
+        const t = (y - 0.24) / 1.72; // 0 = chin tip, 1 = top of crown
         if (t >= 1) return { x: 0, y, z: 0, valid: false };
-        if (t < 0.12) {
-          // Pointed rounded chin
-          const u = t / 0.12;
-          rx = 0.14 + Math.pow(u, 0.65) * 0.24;
-          rz = 0.20 + Math.pow(u, 0.65) * 0.28;
-        } else if (t < 0.42) {
-          // Jawline tapering smoothly up to cheekbones
-          const u = (t - 0.12) / 0.30;
-          rx = 0.38 + Math.pow(u, 0.78) * 0.28;
-          rz = 0.48 + Math.pow(u, 0.80) * 0.26;
-        } else if (t < 0.65) {
-          // Mid-face to forehead
-          const u = (t - 0.42) / 0.23;
-          rx = 0.66 + Math.sin(u * Math.PI) * 0.04;
-          rz = 0.74 + Math.sin(u * Math.PI) * 0.03;
+
+        if (t < 0.14) {
+          const u = t / 0.14;
+          rx = 0.12 + Math.pow(u, 0.62) * 0.24;
+          rz = 0.18 + Math.pow(u, 0.65) * 0.26;
+        } else if (t < 0.36) {
+          // Sharp tapering jawline (gonion to chin)
+          const u = (t - 0.14) / 0.22;
+          rx = 0.36 + Math.pow(u, 0.85) * 0.24;
+          rz = 0.44 + Math.pow(u, 0.82) * 0.26;
+        } else if (t < 0.68) {
+          // Cheekbones -> temples -> forehead
+          const u = (t - 0.36) / 0.32;
+          rx = 0.60 + Math.sin(u * Math.PI) * 0.055;
+          rz = 0.70 + Math.sin(u * Math.PI) * 0.04;
         } else {
-          // Rounded cranium dome
-          const u = (t - 0.65) / 0.35;
+          // Smooth cranial dome
+          const u = (t - 0.68) / 0.32;
           const dome = Math.sqrt(Math.max(0, 1 - u * u));
-          rx = 0.66 * dome;
-          rz = 0.74 * dome;
+          rx = 0.60 * dome;
+          rz = 0.70 * dome;
         }
-      } else if (y > -0.46) {
-        // Neck with gentle anatomical flare at trapezius/collarbone
-        const t = (y + 0.46) / 0.72;
-        const flare = Math.pow(1 - t, 1.9) * 0.19;
-        rx = 0.34 + flare;
-        rz = 0.33 + flare * 0.55;
+      } else if (y > -0.44) {
+        // HUMAN NECK: cylindrical slender column flaring cleanly into trapezius slopes
+        const t = (y + 0.44) / 0.68; // 0 = collar/trap base, 1 = under jaw
+        const trapSlope = Math.pow(Math.max(0, 1 - t), 2.1) * 0.42;
+        const neckPinch = Math.sin(t * Math.PI) * -0.025;
+        rx = 0.31 + trapSlope + neckPinch;
+        rz = 0.31 + Math.pow(1 - t, 2.0) * 0.14;
       } else {
-        // Shoulders & upper torso
-        const t = (-0.46 - y) / 1.48;
-        const ease = Math.pow(Math.min(1, t), 0.54);
-        rx = 0.53 + ease * 1.65;
-        rz = 0.44 + ease * 0.38 - t * 0.1;
+        // HUMAN SHOULDERS & UPPER TORSO: real broad shoulder line then vertical arm drop
+        const t = (-0.44 - y) / 1.50; // 0 = base of neck/traps, 1 = mid-chest
+        if (t < 0.22) {
+          // Sloping trapezius widening into broad deltoid shoulders
+          const u = t / 0.22;
+          const slope = Math.pow(u, 0.68);
+          rx = 0.73 + slope * 1.15;
+          rz = 0.45 + slope * 0.18;
+        } else if (t < 0.48) {
+          // Rounded deltoid shoulder caps
+          const u = (t - 0.22) / 0.26;
+          rx = 1.88 + Math.sin(u * Math.PI) * 0.14;
+          rz = 0.63 + Math.sin(u * Math.PI) * 0.08;
+        } else {
+          // Chest & upper arms tapering slightly downward
+          const u = (t - 0.48) / 0.52;
+          rx = 1.88 - u * 0.18;
+          rz = 0.63 - u * 0.08;
+        }
       }
 
-      let x = Math.cos(angle) * rx;
-      let z = Math.sin(angle) * rz;
+      let x = side * rx;
+      let z = front * rz;
 
-      // Sculpt detailed HUMAN facial anatomy on the front side (sin(angle) > 0)
-      const front = Math.sin(angle);
-      if (y > 0.28 && y < 1.90 && front > 0) {
-        // Brow ridge (horizontal arc across forehead above eyes)
-        const brow = gaussian(y, 1.32, 0.075) * gaussian(x, 0, 0.44) * 0.075;
-        // Eye sockets (two recessed hollows)
-        const eyeL = gaussian(x, -0.22, 0.105) * gaussian(y, 1.19, 0.068) * -0.105;
-        const eyeR = gaussian(x,  0.22, 0.105) * gaussian(y, 1.19, 0.068) * -0.105;
-        // Subtle eyelid/eyeball mound inside each socket
-        const ballL = gaussian(x, -0.22, 0.055) * gaussian(y, 1.18, 0.036) * 0.042;
-        const ballR = gaussian(x,  0.22, 0.055) * gaussian(y, 1.18, 0.036) * 0.042;
-        // Nose bridge + tip
-        const noseBridge = gaussian(x, 0, 0.065) * gaussian(y, 1.07, 0.16) * 0.11;
-        const noseTip = gaussian(x, 0, 0.075) * gaussian(y, 0.89, 0.068) * 0.145;
-        const noseWings = (gaussian(x, -0.09, 0.048) + gaussian(x, 0.09, 0.048)) * gaussian(y, 0.86, 0.045) * 0.045;
-        // Cheekbones (zygomatic arches)
-        const cheekL = gaussian(x, -0.34, 0.14) * gaussian(y, 0.99, 0.12) * 0.055;
-        const cheekR = gaussian(x,  0.34, 0.14) * gaussian(y, 0.99, 0.12) * 0.055;
-        // Upper & lower lips + mouth cleft
-        const upperLip = gaussian(x, 0, 0.16) * gaussian(y, 0.70, 0.032) * 0.052;
-        const lowerLip = gaussian(x, 0, 0.145) * gaussian(y, 0.61, 0.034) * 0.058;
-        const mouthLine = gaussian(x, 0, 0.175) * gaussian(y, 0.655, 0.016) * -0.048;
-        // Chin prominence
-        const chin = gaussian(x, 0, 0.13) * gaussian(y, 0.42, 0.085) * 0.062;
-        // Smooth jawline indentation beneath cheeks
+      // Sculpt ears on the left and right sides of the head
+      if (y > 0.72 && y < 1.24 && absSide > 0.90) {
+        const earBump = gaussian(y, 0.98, 0.14) * gaussian(front, -0.08, 0.25) * 0.075;
+        x += Math.sign(side) * earBump;
+      }
+
+      // Sculpt subtle back-of-head occipital curve & flat neck base
+      if (y > 0.26 && front < 0) {
+        const occiput = gaussian(y, 1.12, 0.34) * Math.pow(-front, 1.6) * 0.09;
+        z -= occiput;
+      }
+
+      // Sculpt detailed HUMAN facial anatomy on the front face
+      if (y > 0.26 && y < 1.88 && front > 0) {
+        const brow = gaussian(y, 1.32, 0.068) * gaussian(x, 0, 0.42) * 0.078;
+        const eyeL = gaussian(x, -0.21, 0.10) * gaussian(y, 1.18, 0.062) * -0.11;
+        const eyeR = gaussian(x,  0.21, 0.10) * gaussian(y, 1.18, 0.062) * -0.11;
+        const ballL = gaussian(x, -0.21, 0.052) * gaussian(y, 1.17, 0.034) * 0.045;
+        const ballR = gaussian(x,  0.21, 0.052) * gaussian(y, 1.17, 0.034) * 0.045;
+        const noseBridge = gaussian(x, 0, 0.06) * gaussian(y, 1.06, 0.15) * 0.115;
+        const noseTip = gaussian(x, 0, 0.07) * gaussian(y, 0.88, 0.065) * 0.15;
+        const noseWings = (gaussian(x, -0.085, 0.045) + gaussian(x, 0.085, 0.045)) * gaussian(y, 0.85, 0.04) * 0.048;
+        const cheekL = gaussian(x, -0.32, 0.13) * gaussian(y, 0.98, 0.11) * 0.062;
+        const cheekR = gaussian(x,  0.32, 0.13) * gaussian(y, 0.98, 0.11) * 0.062;
+        const upperLip = gaussian(x, 0, 0.155) * gaussian(y, 0.69, 0.03) * 0.055;
+        const lowerLip = gaussian(x, 0, 0.14) * gaussian(y, 0.60, 0.032) * 0.06;
+        const mouthLine = gaussian(x, 0, 0.17) * gaussian(y, 0.645, 0.015) * -0.052;
+        const chin = gaussian(x, 0, 0.125) * gaussian(y, 0.40, 0.08) * 0.065;
+
         const frontMask = Math.pow(front, 2.2);
         z += frontMask * (brow + eyeL + eyeR + ballL + ballR + noseBridge + noseTip + noseWings + cheekL + cheekR + upperLip + lowerLip + mouthLine + chin);
       }
 
-      // Subtle collarbones (clavicles) and chest sternum dip
-      if (y <= -0.46 && y >= -1.25 && front > 0.1) {
-        const clav = gaussian(y, -0.64, 0.06) * (gaussian(x, -0.48, 0.30) + gaussian(x, 0.48, 0.30)) * 0.06;
-        const sternum = gaussian(x, 0, 0.14) * gaussian(y, -0.82, 0.25) * -0.045;
-        z += Math.pow(front, 1.5) * (clav + sternum);
+      // Sculpt neck sternocleidomastoid tendons & Adam's apple
+      if (y <= 0.24 && y > -0.44 && front > 0.2) {
+        const tendonL = gaussian(x + (0.24 - y) * 0.28, 0, 0.055) * 0.025;
+        const tendonR = gaussian(x - (0.24 - y) * 0.28, 0, 0.055) * 0.025;
+        const larynx = gaussian(x, 0, 0.055) * gaussian(y, -0.06, 0.08) * 0.022;
+        z += Math.pow(front, 1.5) * (tendonL + tendonR + larynx);
+      }
+
+      // Sculpt collarbones (clavicles), pectoral contours, and sternum dip
+      if (y <= -0.44 && y >= -1.85 && front > 0.05) {
+        const clav = gaussian(y, -0.62, 0.055) * (gaussian(x, -0.52, 0.34) + gaussian(x, 0.52, 0.34)) * 0.075;
+        const sternum = gaussian(x, 0, 0.15) * gaussian(y, -1.02, 0.38) * -0.065;
+        const pecL = gaussian(x, -0.58, 0.36) * gaussian(y, -1.18, 0.28) * 0.095;
+        const pecR = gaussian(x,  0.58, 0.36) * gaussian(y, -1.18, 0.28) * 0.095;
+        z += Math.pow(front, 1.4) * (clav + sternum + pecL + pecR);
       }
 
       return { x, y, z, valid: true };
@@ -538,13 +570,13 @@
     const isMouthZone = [];
     const lineMeshes = [];
 
-    const numRings = 68; // denser rings for crisp human facial definition
-    const yMin = -1.92;
-    const yMax = 1.98;
+    const numRings = 72; // crisp anatomical contour lines
+    const yMin = -1.94;
+    const yMax = 1.96;
 
     for (let r = 0; r < numRings; r++) {
       const y = yMin + (r / (numRings - 1)) * (yMax - yMin);
-      const segs = y > 0.26 ? 96 : 72;
+      const segs = y > 0.24 ? 104 : 80;
       const ringPts = [];
       const ringCols = [];
       let hasValid = false;
@@ -557,9 +589,8 @@
 
         const { x, z } = p;
         const onFront = z > 0.14;
-        const faceDist = Math.hypot(x * 1.18, (y - 1.02) * 1.32);
+        const faceDist = Math.hypot(x * 1.18, (y - 1.00) * 1.32);
 
-        // Glowing amber/orange core centered on face, slightly illuminating eyes/nose/lips
         let cr, cg, cb, faceBlend = 0;
         if (onFront && faceDist < 0.56) {
           faceBlend = Math.pow(1 - faceDist / 0.56, 0.82);
@@ -567,20 +598,20 @@
           cg = THREE.MathUtils.lerp(0.72, 0.62, faceBlend);
           cb = THREE.MathUtils.lerp(1.0, 0.08, faceBlend);
         } else {
-          const rim = Math.abs(Math.cos(angle)) * 0.45 + 0.55;
+          const rim = Math.abs(Math.cos(angle)) * 0.48 + 0.52;
           cr = 0.04 * rim;
           cg = 0.68 * rim;
           cb = 1.0 * rim;
         }
 
-        // Subtle cyan highlight on eyes so the human face reads clearly
-        const eyeDistL = Math.hypot(x + 0.22, y - 1.185);
-        const eyeDistR = Math.hypot(x - 0.22, y - 1.185);
-        if (onFront && (eyeDistL < 0.055 || eyeDistR < 0.055)) {
-          cr = 0.72; cg = 0.96; cb = 1.0;
+        // Subtle bright cyan eye highlights
+        const eyeDistL = Math.hypot(x + 0.21, y - 1.175);
+        const eyeDistR = Math.hypot(x - 0.21, y - 1.175);
+        if (onFront && (eyeDistL < 0.052 || eyeDistR < 0.052)) {
+          cr = 0.78; cg = 0.97; cb = 1.0;
         }
 
-        const mouthFlag = (onFront && Math.abs(x) < 0.18 && y > 0.58 && y < 0.73) ? 1 : 0;
+        const mouthFlag = (onFront && Math.abs(x) < 0.175 && y > 0.57 && y < 0.72) ? 1 : 0;
 
         ringPts.push(x, y, z);
         ringCols.push(cr, cg, cb);
@@ -617,14 +648,14 @@
       }
     }
 
-    // Outer aura mist particles
+    // Outer mist aura particles
     const auraCount = 1900;
     for (let i = 0; i < auraCount; i++) {
-      const y = yMin + Math.random() * (yMax - yMin + 0.38);
+      const y = yMin + Math.random() * (yMax - yMin + 0.36);
       const angle = Math.random() * Math.PI * 2;
       const p = getHumanPoint(Math.min(yMax - 0.06, Math.max(yMin, y)), angle);
       if (!p.valid) continue;
-      const offset = 1.04 + Math.pow(Math.random(), 1.6) * 0.34;
+      const offset = 1.04 + Math.pow(Math.random(), 1.6) * 0.32;
       const x = p.x * offset;
       const z = p.z * offset;
 
@@ -647,10 +678,10 @@
     particleGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
 
     const particleMat = new THREE.PointsMaterial({
-      size: 0.036,
+      size: 0.034,
       vertexColors: true,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.88,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       map: blueGlowTex
@@ -668,8 +699,8 @@
       depthWrite: false
     });
     const faceCoreSprite = new THREE.Sprite(faceCoreMat);
-    faceCoreSprite.position.set(0, 1.02, 0.68);
-    faceCoreSprite.scale.set(1.42, 1.15, 1);
+    faceCoreSprite.position.set(0, 1.00, 0.66);
+    faceCoreSprite.scale.set(1.38, 1.12, 1);
     bustGroup.add(faceCoreSprite);
 
     // Chest Electric-Blue Core
@@ -682,19 +713,19 @@
       depthWrite: false
     });
     const chestCoreSprite = new THREE.Sprite(chestCoreMat);
-    chestCoreSprite.position.set(0, -1.48, 0.56);
+    chestCoreSprite.position.set(0, -1.48, 0.60);
     chestCoreSprite.scale.set(1.55, 1.55, 1);
     bustGroup.add(chestCoreSprite);
 
     // Golden Neural Lightning Veins (Chest -> Neck)
     const lightningBranches = [
-      [[0, -1.48, 0.56], [-0.03, -1.2, 0.52], [0.02, -0.92, 0.48], [-0.05, -0.62, 0.44], [0.0, -0.25, 0.40]],
-      [[0, -1.48, 0.56], [0.06, -1.18, 0.51], [0.16, -0.88, 0.47], [0.26, -0.62, 0.42], [0.22, -0.35, 0.39]],
-      [[0, -1.48, 0.56], [-0.06, -1.18, 0.51], [-0.17, -0.88, 0.47], [-0.27, -0.62, 0.42], [-0.22, -0.35, 0.39]],
-      [[0.16, -0.88, 0.47], [0.30, -0.74, 0.43], [0.38, -0.52, 0.39]],
-      [[-0.17, -0.88, 0.47], [-0.30, -0.74, 0.43], [-0.38, -0.52, 0.39]],
-      [[0.02, -0.92, 0.48], [0.10, -0.72, 0.45], [0.13, -0.46, 0.41]],
-      [[0.02, -0.92, 0.48], [-0.09, -0.72, 0.45], [-0.12, -0.46, 0.41]]
+      [[0, -1.48, 0.60], [-0.03, -1.2, 0.54], [0.02, -0.92, 0.49], [-0.05, -0.62, 0.44], [0.0, -0.25, 0.39]],
+      [[0, -1.48, 0.60], [0.06, -1.18, 0.53], [0.16, -0.88, 0.48], [0.26, -0.62, 0.43], [0.22, -0.35, 0.38]],
+      [[0, -1.48, 0.60], [-0.06, -1.18, 0.53], [-0.17, -0.88, 0.48], [-0.27, -0.62, 0.43], [-0.22, -0.35, 0.38]],
+      [[0.16, -0.88, 0.48], [0.30, -0.74, 0.44], [0.38, -0.52, 0.39]],
+      [[-0.17, -0.88, 0.48], [-0.30, -0.74, 0.44], [-0.38, -0.52, 0.39]],
+      [[0.02, -0.92, 0.49], [0.10, -0.72, 0.46], [0.13, -0.46, 0.41]],
+      [[0.02, -0.92, 0.49], [-0.09, -0.72, 0.46], [-0.12, -0.46, 0.41]]
     ];
     const lightningLines = lightningBranches.map((pts, idx) => {
       const vecs = pts.map(p => new THREE.Vector3(p[0], p[1], p[2]));
@@ -774,9 +805,8 @@
         const phase = phases[i];
         const drift = Math.sin(elapsed * 1.1 + phase) * 0.005;
         const faceWave = isFaceZone[i] * Math.sin(elapsed * waveSpeed + phase) * waveAmp;
-        // Subtle speaking lip motion when speaking or mic detects voice
         const speakOpen = (mode === 'speaking' ? Math.abs(Math.sin(elapsed * 9.0)) * 0.025 : 0) + voiceLevel * 0.032;
-        const mouthShift = isMouthZone[i] * (y < 0.655 ? -speakOpen : speakOpen * 0.35);
+        const mouthShift = isMouthZone[i] * (y < 0.645 ? -speakOpen : speakOpen * 0.35);
 
         arr[i3] = x + drift;
         arr[i3 + 1] = y + Math.cos(elapsed * 0.9 + phase) * 0.003 + mouthShift;
@@ -785,7 +815,7 @@
       posAttr.needsUpdate = true;
 
       // Contour lines
-      const lineAlpha = Math.max(0, (ease - 0.3) / 0.7) * (0.58 + voiceLevel * 0.2);
+      const lineAlpha = Math.max(0, (ease - 0.3) / 0.7) * (0.60 + voiceLevel * 0.2);
       lineMeshes.forEach(l => { l.material.opacity = lineAlpha; });
 
       // Concentric HUD Rings
@@ -818,7 +848,7 @@
         mode === 'thinking' ? 1 + Math.sin(elapsed * 5.2) * 0.12 :
         1 + Math.sin(elapsed * 2.1) * 0.06;
       const voicePulse = basePulse + voiceLevel * 0.52;
-      faceCoreSprite.scale.set(1.42 * voicePulse, 1.15 * voicePulse, 1);
+      faceCoreSprite.scale.set(1.38 * voicePulse, 1.12 * voicePulse, 1);
       faceCoreMat.opacity = Math.max(0, (ease - 0.25) / 0.75) * Math.min(0.95, 0.76 + voiceLevel * 0.3);
 
       const cPulse = 1 + Math.sin(elapsed * 2.4 + 0.8) * 0.09 + voiceLevel * 0.22;
