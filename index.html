@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>A.P.E.X. Intelligence — Humanoid View</title>
+  <title>A.P.E.X. Intelligence — Humanoid View (Eye Track)</title>
   <style>
     * {
       margin: 0;
@@ -32,10 +32,10 @@
       position: fixed;
       top: 16px;
       left: 16px;
-      width: 96px;
-      height: 72px;
+      width: 104px;
+      height: 78px;
       object-fit: cover;
-      border: 1px solid rgba(0, 212, 255, 0.45);
+      border: 1px solid rgba(0, 212, 255, 0.5);
       border-radius: 6px;
       z-index: 12;
       opacity: 0;
@@ -45,7 +45,7 @@
     }
 
     #cam-video.visible {
-      opacity: 0.78;
+      opacity: 0.82;
     }
 
     .hud-status {
@@ -68,8 +68,9 @@
     .hud-status-sub {
       font-size: 9px;
       letter-spacing: 1.5px;
-      color: rgba(126, 232, 255, 0.6);
+      color: rgba(126, 232, 255, 0.65);
       margin-top: 4px;
+      white-space: nowrap;
     }
 
     .mic-meter-wrap {
@@ -169,12 +170,60 @@
     <button class="hud-btn active" data-mode="idle">Idle</button>
     <button class="hud-btn" data-mode="thinking">Thinking</button>
     <button class="hud-btn" data-mode="speaking">Speaking</button>
-    <button class="hud-btn" id="btn-cam">Cam Track</button>
+    <button class="hud-btn" id="btn-cam">Eye Track</button>
     <button class="hud-btn amber" id="btn-mic">Mic Glow</button>
     <button class="hud-btn amber" id="btn-reassemble">Replay</button>
   </div>
 
+  <!-- Three.js -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <!-- Real Eye & Head Tracking via MediaPipe Face Landmarker (loaded as ES module) -->
+  <script type="module">
+    import {
+      FaceLandmarker,
+      FilesetResolver
+    } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+    window._ApexEyeTracker = {
+      landmarker: null,
+      loading: false,
+      ready: false,
+      async init() {
+        if (this.ready || this.loading) return;
+        this.loading = true;
+        try {
+          const filesetResolver = await FilesetResolver.forVisionTasks(
+            "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+          );
+          this.landmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
+            baseOptions: {
+              modelAssetPath:
+                "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+              delegate: "GPU"
+            },
+            outputFaceBlendshapes: true,
+            runningMode: "VIDEO",
+            numFaces: 1
+          });
+          this.ready = true;
+        } catch (e) {
+          console.error("MediaPipe init error:", e);
+        } finally {
+          this.loading = false;
+        }
+      },
+      detect(videoEl, timestampMs) {
+        if (!this.ready || !this.landmarker || videoEl.readyState < 2) return null;
+        try {
+          return this.landmarker.detectForVideo(videoEl, timestampMs);
+        } catch (e) {
+          return null;
+        }
+      }
+    };
+  </script>
+
   <script>
     const statusText = document.getElementById('status-text');
     const statusSub = document.getElementById('status-sub');
@@ -208,9 +257,13 @@
     const bustGroup = new THREE.Group();
     worldGroup.add(bustGroup);
 
-    // Smooth look-at tracking
+    // Tracking state (head rotation + eye pupil offset + blink)
     let targetLookX = 0, targetLookY = 0;
     let currentLookX = 0, currentLookY = 0;
+    let targetEyeX = 0, targetEyeY = 0;
+    let currentEyeX = 0, currentEyeY = 0;
+    let targetBlinkL = 0, targetBlinkR = 0;
+    let currentBlinkL = 0, currentBlinkR = 0;
 
     // Built-in Mouse/Touch Drag Rotate + Pinch/Scroll Zoom
     let isDragging = false, prevX = 0, prevY = 0;
@@ -233,6 +286,8 @@
       if (!camActive) {
         targetLookX = ((e.clientX / window.innerWidth) - 0.5) * 0.52;
         targetLookY = ((e.clientY / window.innerHeight) - 0.5) * 0.26;
+        targetEyeX = ((e.clientX / window.innerWidth) - 0.5) * 0.06;
+        targetEyeY = -((e.clientY / window.innerHeight) - 0.5) * 0.03;
       }
       if (!isDragging) return;
       camTheta -= (e.clientX - prevX) * 0.0065;
@@ -269,13 +324,8 @@
       }
     }, { passive: true });
 
-    // Webcam Motion Tracking
-    let camActive = false, camStream = null;
-    const trackW = 64, trackH = 48;
-    const trackCanvas = document.createElement('canvas');
-    trackCanvas.width = trackW; trackCanvas.height = trackH;
-    const trackCtx = trackCanvas.getContext('2d', { willReadFrequently: true });
-    let prevFrameData = null;
+    // Eye Tracking Button (MediaPipe Face Landmarker)
+    let camActive = false, camStream = null, lastVideoTime = -1;
 
     btnCam.addEventListener('click', async () => {
       if (camActive) {
@@ -283,11 +333,12 @@
         btnCam.classList.remove('active');
         camVideo.classList.remove('visible');
         if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
-        prevFrameData = null;
-        statusSub.textContent = 'CAM TRACK: OFF';
+        targetBlinkL = 0; targetBlinkR = 0;
+        statusSub.textContent = 'EYE TRACK: OFF';
         return;
       }
       try {
+        statusSub.textContent = 'LOADING EYE AI...';
         camStream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 } },
           audio: false
@@ -297,37 +348,51 @@
         camActive = true;
         btnCam.classList.add('active');
         camVideo.classList.add('visible');
-        statusSub.textContent = 'CAM TRACK: ACTIVE';
+
+        if (window._ApexEyeTracker) {
+          await window._ApexEyeTracker.init();
+          statusSub.textContent = window._ApexEyeTracker.ready
+            ? 'EYE TRACK: ACTIVE'
+            : 'EYE AI FAILED';
+        }
       } catch (err) {
         statusSub.textContent = 'CAM DENIED / HTTPS';
       }
     });
 
-    function sampleWebcamTracking() {
-      if (!camActive || camVideo.readyState < 2) return;
-      trackCtx.save();
-      trackCtx.scale(-1, 1);
-      trackCtx.drawImage(camVideo, -trackW, 0, trackW, trackH);
-      trackCtx.restore();
-      const frame = trackCtx.getImageData(0, 0, trackW, trackH).data;
-      if (prevFrameData) {
-        let sumX = 0, sumY = 0, count = 0;
-        for (let y = 0; y < trackH; y++) {
-          for (let x = 0; x < trackW; x++) {
-            const idx = (y * trackW + x) * 4;
-            const diff =
-              Math.abs(frame[idx] - prevFrameData[idx]) +
-              Math.abs(frame[idx + 1] - prevFrameData[idx + 1]) +
-              Math.abs(frame[idx + 2] - prevFrameData[idx + 2]);
-            if (diff > 55) { sumX += x; sumY += y; count++; }
-          }
-        }
-        if (count > 12) {
-          targetLookX = (sumX / count / trackW - 0.5) * 0.95;
-          targetLookY = (sumY / count / trackH - 0.5) * 0.45;
-        }
+    function sampleEyeTracking() {
+      if (!camActive || !window._ApexEyeTracker || !window._ApexEyeTracker.ready) return;
+      if (camVideo.currentTime === lastVideoTime) return;
+      lastVideoTime = camVideo.currentTime;
+
+      const results = window._ApexEyeTracker.detect(camVideo, performance.now());
+      if (!results || !results.faceLandmarks || results.faceLandmarks.length === 0) return;
+
+      const lm = results.faceLandmarks[0];
+      // Nose tip (landmark 1) drives smooth head turn (mirrored for webcam)
+      const nose = lm[1];
+      targetLookX = (0.5 - nose.x) * 1.1;
+      targetLookY = (nose.y - 0.5) * 0.65;
+
+      // Iris landmarks (468 = left iris center, 473 = right iris center)
+      // Compare iris position to eye corners (33/133 and 362/263) for gaze
+      if (lm.length > 473) {
+        const lOuter = lm[33], lInner = lm[133], lIris = lm[468];
+        const lRatioX = (lIris.x - lOuter.x) / (lInner.x - lOuter.x + 1e-5); // ~0.5 center
+        const rOuter = lm[263], rInner = lm[362], rIris = lm[473];
+        const rRatioX = (rIris.x - rInner.x) / (rOuter.x - rInner.x + 1e-5);
+        const avgGazeX = ((lRatioX - 0.5) + (rRatioX - 0.5)) * 0.5;
+        targetEyeX = Math.max(-0.07, Math.min(0.07, -avgGazeX * 0.22));
       }
-      prevFrameData = new Uint8ClampedArray(frame);
+
+      // Blendshapes for live eye blink mirroring
+      if (results.faceBlendshapes && results.faceBlendshapes.length > 0) {
+        const shapes = results.faceBlendshapes[0].categories;
+        const bL = shapes.find(s => s.categoryName === 'eyeBlinkLeft');
+        const bR = shapes.find(s => s.categoryName === 'eyeBlinkRight');
+        if (bL) targetBlinkL = bL.score;
+        if (bR) targetBlinkR = bR.score;
+      }
     }
 
     // Microphone Voice Glow
@@ -437,7 +502,7 @@
       waveLines.push({ line, yBase, rowNorm });
     }
 
-    // 3. REALISTIC ANATOMICAL HUMAN BUST (Head + Ears + Neck + Broad Shoulders + Upper Chest)
+    // 3. Sculpted Human Bust Geometry
     function gaussian(x, mu, sig) {
       return Math.exp(-0.5 * Math.pow((x - mu) / sig, 2));
     }
@@ -449,54 +514,44 @@
       const absSide = Math.abs(side);
 
       if (y > 0.24) {
-        // HUMAN HEAD: narrower jaw/chin, fuller upper cranium, flatter back of skull
-        const t = (y - 0.24) / 1.72; // 0 = chin tip, 1 = top of crown
+        const t = (y - 0.24) / 1.72;
         if (t >= 1) return { x: 0, y, z: 0, valid: false };
-
         if (t < 0.14) {
           const u = t / 0.14;
           rx = 0.12 + Math.pow(u, 0.62) * 0.24;
           rz = 0.18 + Math.pow(u, 0.65) * 0.26;
         } else if (t < 0.36) {
-          // Sharp tapering jawline (gonion to chin)
           const u = (t - 0.14) / 0.22;
           rx = 0.36 + Math.pow(u, 0.85) * 0.24;
           rz = 0.44 + Math.pow(u, 0.82) * 0.26;
         } else if (t < 0.68) {
-          // Cheekbones -> temples -> forehead
           const u = (t - 0.36) / 0.32;
           rx = 0.60 + Math.sin(u * Math.PI) * 0.055;
           rz = 0.70 + Math.sin(u * Math.PI) * 0.04;
         } else {
-          // Smooth cranial dome
           const u = (t - 0.68) / 0.32;
           const dome = Math.sqrt(Math.max(0, 1 - u * u));
           rx = 0.60 * dome;
           rz = 0.70 * dome;
         }
       } else if (y > -0.44) {
-        // HUMAN NECK: cylindrical slender column flaring cleanly into trapezius slopes
-        const t = (y + 0.44) / 0.68; // 0 = collar/trap base, 1 = under jaw
+        const t = (y + 0.44) / 0.68;
         const trapSlope = Math.pow(Math.max(0, 1 - t), 2.1) * 0.42;
         const neckPinch = Math.sin(t * Math.PI) * -0.025;
         rx = 0.31 + trapSlope + neckPinch;
         rz = 0.31 + Math.pow(1 - t, 2.0) * 0.14;
       } else {
-        // HUMAN SHOULDERS & UPPER TORSO: real broad shoulder line then vertical arm drop
-        const t = (-0.44 - y) / 1.50; // 0 = base of neck/traps, 1 = mid-chest
+        const t = (-0.44 - y) / 1.50;
         if (t < 0.22) {
-          // Sloping trapezius widening into broad deltoid shoulders
           const u = t / 0.22;
           const slope = Math.pow(u, 0.68);
           rx = 0.73 + slope * 1.15;
           rz = 0.45 + slope * 0.18;
         } else if (t < 0.48) {
-          // Rounded deltoid shoulder caps
           const u = (t - 0.22) / 0.26;
           rx = 1.88 + Math.sin(u * Math.PI) * 0.14;
           rz = 0.63 + Math.sin(u * Math.PI) * 0.08;
         } else {
-          // Chest & upper arms tapering slightly downward
           const u = (t - 0.48) / 0.52;
           rx = 1.88 - u * 0.18;
           rz = 0.63 - u * 0.08;
@@ -506,19 +561,13 @@
       let x = side * rx;
       let z = front * rz;
 
-      // Sculpt ears on the left and right sides of the head
       if (y > 0.72 && y < 1.24 && absSide > 0.90) {
         const earBump = gaussian(y, 0.98, 0.14) * gaussian(front, -0.08, 0.25) * 0.075;
         x += Math.sign(side) * earBump;
       }
-
-      // Sculpt subtle back-of-head occipital curve & flat neck base
       if (y > 0.26 && front < 0) {
-        const occiput = gaussian(y, 1.12, 0.34) * Math.pow(-front, 1.6) * 0.09;
-        z -= occiput;
+        z -= gaussian(y, 1.12, 0.34) * Math.pow(-front, 1.6) * 0.09;
       }
-
-      // Sculpt detailed HUMAN facial anatomy on the front face
       if (y > 0.26 && y < 1.88 && front > 0) {
         const brow = gaussian(y, 1.32, 0.068) * gaussian(x, 0, 0.42) * 0.078;
         const eyeL = gaussian(x, -0.21, 0.10) * gaussian(y, 1.18, 0.062) * -0.11;
@@ -534,20 +583,14 @@
         const lowerLip = gaussian(x, 0, 0.14) * gaussian(y, 0.60, 0.032) * 0.06;
         const mouthLine = gaussian(x, 0, 0.17) * gaussian(y, 0.645, 0.015) * -0.052;
         const chin = gaussian(x, 0, 0.125) * gaussian(y, 0.40, 0.08) * 0.065;
-
-        const frontMask = Math.pow(front, 2.2);
-        z += frontMask * (brow + eyeL + eyeR + ballL + ballR + noseBridge + noseTip + noseWings + cheekL + cheekR + upperLip + lowerLip + mouthLine + chin);
+        z += Math.pow(front, 2.2) * (brow + eyeL + eyeR + ballL + ballR + noseBridge + noseTip + noseWings + cheekL + cheekR + upperLip + lowerLip + mouthLine + chin);
       }
-
-      // Sculpt neck sternocleidomastoid tendons & Adam's apple
       if (y <= 0.24 && y > -0.44 && front > 0.2) {
         const tendonL = gaussian(x + (0.24 - y) * 0.28, 0, 0.055) * 0.025;
         const tendonR = gaussian(x - (0.24 - y) * 0.28, 0, 0.055) * 0.025;
         const larynx = gaussian(x, 0, 0.055) * gaussian(y, -0.06, 0.08) * 0.022;
         z += Math.pow(front, 1.5) * (tendonL + tendonR + larynx);
       }
-
-      // Sculpt collarbones (clavicles), pectoral contours, and sternum dip
       if (y <= -0.44 && y >= -1.85 && front > 0.05) {
         const clav = gaussian(y, -0.62, 0.055) * (gaussian(x, -0.52, 0.34) + gaussian(x, 0.52, 0.34)) * 0.075;
         const sternum = gaussian(x, 0, 0.15) * gaussian(y, -1.02, 0.38) * -0.065;
@@ -555,30 +598,19 @@
         const pecR = gaussian(x,  0.58, 0.36) * gaussian(y, -1.18, 0.28) * 0.095;
         z += Math.pow(front, 1.4) * (clav + sternum + pecL + pecR);
       }
-
       return { x, y, z, valid: true };
     }
 
     const contourLinesGroup = new THREE.Group();
     bustGroup.add(contourLinesGroup);
 
-    const targetPositions = [];
-    const startPositions = [];
-    const colors = [];
-    const phases = [];
-    const isFaceZone = [];
-    const isMouthZone = [];
-    const lineMeshes = [];
-
-    const numRings = 72; // crisp anatomical contour lines
-    const yMin = -1.94;
-    const yMax = 1.96;
+    const targetPositions = [], startPositions = [], colors = [], phases = [], isFaceZone = [], isMouthZone = [], lineMeshes = [];
+    const numRings = 72, yMin = -1.94, yMax = 1.96;
 
     for (let r = 0; r < numRings; r++) {
       const y = yMin + (r / (numRings - 1)) * (yMax - yMin);
       const segs = y > 0.24 ? 104 : 80;
-      const ringPts = [];
-      const ringCols = [];
+      const ringPts = [], ringCols = [];
       let hasValid = false;
 
       for (let i = 0; i <= segs; i++) {
@@ -599,20 +631,10 @@
           cb = THREE.MathUtils.lerp(1.0, 0.08, faceBlend);
         } else {
           const rim = Math.abs(Math.cos(angle)) * 0.48 + 0.52;
-          cr = 0.04 * rim;
-          cg = 0.68 * rim;
-          cb = 1.0 * rim;
-        }
-
-        // Subtle bright cyan eye highlights
-        const eyeDistL = Math.hypot(x + 0.21, y - 1.175);
-        const eyeDistR = Math.hypot(x - 0.21, y - 1.175);
-        if (onFront && (eyeDistL < 0.052 || eyeDistR < 0.052)) {
-          cr = 0.78; cg = 0.97; cb = 1.0;
+          cr = 0.04 * rim; cg = 0.68 * rim; cb = 1.0 * rim;
         }
 
         const mouthFlag = (onFront && Math.abs(x) < 0.175 && y > 0.57 && y < 0.72) ? 1 : 0;
-
         ringPts.push(x, y, z);
         ringCols.push(cr, cg, cb);
 
@@ -636,19 +658,14 @@
         const lGeo = new THREE.BufferGeometry();
         lGeo.setAttribute('position', new THREE.Float32BufferAttribute(ringPts, 3));
         lGeo.setAttribute('color', new THREE.Float32BufferAttribute(ringCols, 3));
-        const lMat = new THREE.LineBasicMaterial({
-          vertexColors: true,
-          transparent: true,
-          opacity: 0,
-          blending: THREE.AdditiveBlending
-        });
+        const lMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending });
         const line = new THREE.Line(lGeo, lMat);
         contourLinesGroup.add(line);
         lineMeshes.push(line);
       }
     }
 
-    // Outer mist aura particles
+    // Aura mist particles
     const auraCount = 1900;
     for (let i = 0; i < auraCount; i++) {
       const y = yMin + Math.random() * (yMax - yMin + 0.36);
@@ -656,15 +673,8 @@
       const p = getHumanPoint(Math.min(yMax - 0.06, Math.max(yMin, y)), angle);
       if (!p.valid) continue;
       const offset = 1.04 + Math.pow(Math.random(), 1.6) * 0.32;
-      const x = p.x * offset;
-      const z = p.z * offset;
-
-      targetPositions.push(x, y, z);
-      startPositions.push(
-        x * (2.2 + Math.random() * 2.2),
-        y + (Math.random() - 0.5) * 4.2,
-        z * (2.2 + Math.random() * 2.2)
-      );
+      targetPositions.push(p.x * offset, y, p.z * offset);
+      startPositions.push(p.x * 2.8, y + (Math.random() - 0.5) * 4.2, p.z * 2.8);
       colors.push(0.06, 0.65, 1.0);
       phases.push(Math.random() * Math.PI * 2);
       isFaceZone.push(0);
@@ -672,69 +682,57 @@
     }
 
     const totalParticles = targetPositions.length / 3;
-    const currentPositions = new Float32Array(startPositions);
     const particleGeo = new THREE.BufferGeometry();
-    particleGeo.setAttribute('position', new THREE.BufferAttribute(currentPositions, 3));
+    particleGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(startPositions), 3));
     particleGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-
     const particleMat = new THREE.PointsMaterial({
-      size: 0.034,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.88,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      map: blueGlowTex
+      size: 0.034, vertexColors: true, transparent: true, opacity: 0.88,
+      blending: THREE.AdditiveBlending, depthWrite: false, map: blueGlowTex
     });
-    const bustPoints = new THREE.Points(particleGeo, particleMat);
-    bustGroup.add(bustPoints);
+    bustGroup.add(new THREE.Points(particleGeo, particleMat));
 
-    // Facial Amber Core
+    // Glowing Eye Iris Sprites that follow your gaze and blink with you!
+    const eyeMatL = new THREE.SpriteMaterial({
+      map: blueGlowTex, color: 0xb8f6ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false
+    });
+    const eyeMatR = new THREE.SpriteMaterial({
+      map: blueGlowTex, color: 0xb8f6ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false
+    });
+    const eyeSpriteL = new THREE.Sprite(eyeMatL);
+    const eyeSpriteR = new THREE.Sprite(eyeMatR);
+    eyeSpriteL.position.set(-0.21, 1.18, 0.69);
+    eyeSpriteR.position.set( 0.21, 1.18, 0.69);
+    bustGroup.add(eyeSpriteL);
+    bustGroup.add(eyeSpriteR);
+
+    // Facial Amber Core & Chest Blue Core
     const faceCoreMat = new THREE.SpriteMaterial({
-      map: amberGlowTex,
-      color: 0xff8c00,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
+      map: amberGlowTex, color: 0xff8c00, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false
     });
     const faceCoreSprite = new THREE.Sprite(faceCoreMat);
     faceCoreSprite.position.set(0, 1.00, 0.66);
-    faceCoreSprite.scale.set(1.38, 1.12, 1);
     bustGroup.add(faceCoreSprite);
 
-    // Chest Electric-Blue Core
     const chestCoreMat = new THREE.SpriteMaterial({
-      map: blueGlowTex,
-      color: 0x33d6ff,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
+      map: blueGlowTex, color: 0x33d6ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false
     });
     const chestCoreSprite = new THREE.Sprite(chestCoreMat);
     chestCoreSprite.position.set(0, -1.48, 0.60);
-    chestCoreSprite.scale.set(1.55, 1.55, 1);
     bustGroup.add(chestCoreSprite);
 
-    // Golden Neural Lightning Veins (Chest -> Neck)
+    // Golden Neural Lightning Veins
     const lightningBranches = [
       [[0, -1.48, 0.60], [-0.03, -1.2, 0.54], [0.02, -0.92, 0.49], [-0.05, -0.62, 0.44], [0.0, -0.25, 0.39]],
       [[0, -1.48, 0.60], [0.06, -1.18, 0.53], [0.16, -0.88, 0.48], [0.26, -0.62, 0.43], [0.22, -0.35, 0.38]],
       [[0, -1.48, 0.60], [-0.06, -1.18, 0.53], [-0.17, -0.88, 0.48], [-0.27, -0.62, 0.43], [-0.22, -0.35, 0.38]],
       [[0.16, -0.88, 0.48], [0.30, -0.74, 0.44], [0.38, -0.52, 0.39]],
-      [[-0.17, -0.88, 0.48], [-0.30, -0.74, 0.44], [-0.38, -0.52, 0.39]],
-      [[0.02, -0.92, 0.49], [0.10, -0.72, 0.46], [0.13, -0.46, 0.41]],
-      [[0.02, -0.92, 0.49], [-0.09, -0.72, 0.46], [-0.12, -0.46, 0.41]]
+      [[-0.17, -0.88, 0.48], [-0.30, -0.74, 0.44], [-0.38, -0.52, 0.39]]
     ];
     const lightningLines = lightningBranches.map((pts, idx) => {
       const vecs = pts.map(p => new THREE.Vector3(p[0], p[1], p[2]));
       const geo = new THREE.BufferGeometry().setFromPoints(vecs);
       const mat = new THREE.LineBasicMaterial({
-        color: idx < 5 ? 0xffc04d : 0xffaa22,
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending
+        color: idx < 3 ? 0xffc04d : 0xffaa22, transparent: true, opacity: 0, blending: THREE.AdditiveBlending
       });
       const line = new THREE.Line(geo, mat);
       bustGroup.add(line);
@@ -742,10 +740,7 @@
     });
 
     // Mode Controls
-    let mode = 'idle';
-    let assemblyProgress = 0;
-    let isAssembling = true;
-
+    let mode = 'idle', assemblyProgress = 0, isAssembling = true;
     const modeButtons = document.querySelectorAll('.hud-btn[data-mode]');
     modeButtons.forEach(btn => {
       btn.addEventListener('click', () => {
@@ -759,28 +754,24 @@
     });
 
     document.getElementById('btn-reassemble').addEventListener('click', () => {
-      assemblyProgress = 0;
-      isAssembling = true;
+      assemblyProgress = 0; isAssembling = true;
       statusSub.textContent = 'REINITIALIZING';
     });
 
     const clock = new THREE.Clock();
     function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
-    let frameCounter = 0;
 
     function animate() {
       requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.05);
       const elapsed = clock.getElapsedTime();
-      frameCounter++;
 
-      if (frameCounter % 2 === 0) sampleWebcamTracking();
+      sampleEyeTracking();
       sampleMicLevel();
 
       if (isAssembling) {
         assemblyProgress = Math.min(1, assemblyProgress + dt / 3.4);
-        const pct = Math.floor(assemblyProgress * 100);
-        statusText.textContent = 'ASSEMBLING... ' + pct + '%';
+        statusText.textContent = 'ASSEMBLING... ' + Math.floor(assemblyProgress * 100) + '%';
         if (assemblyProgress >= 1) {
           isAssembling = false;
           statusText.textContent = mode === 'idle' ? 'CORE: ONLINE' : mode.toUpperCase() + ' // ACTIVE';
@@ -792,8 +783,7 @@
       const posAttr = particleGeo.attributes.position;
       const arr = posAttr.array;
 
-      const micBoost = voiceLevel * 1.4;
-      const waveSpeed = (mode === 'thinking' ? 4.4 : mode === 'speaking' ? 7.6 : 1.6) + micBoost * 4.5;
+      const waveSpeed = (mode === 'thinking' ? 4.4 : mode === 'speaking' ? 7.6 : 1.6) + voiceLevel * 6.0;
       const waveAmp = (mode === 'speaking' ? 0.045 : mode === 'thinking' ? 0.022 : 0.008) + voiceLevel * 0.08;
 
       for (let i = 0; i < totalParticles; i++) {
@@ -801,16 +791,13 @@
         const x = THREE.MathUtils.lerp(startPositions[i3], targetPositions[i3], ease);
         const y = THREE.MathUtils.lerp(startPositions[i3 + 1], targetPositions[i3 + 1], ease);
         const z = THREE.MathUtils.lerp(startPositions[i3 + 2], targetPositions[i3 + 2], ease);
-
         const phase = phases[i];
-        const drift = Math.sin(elapsed * 1.1 + phase) * 0.005;
-        const faceWave = isFaceZone[i] * Math.sin(elapsed * waveSpeed + phase) * waveAmp;
         const speakOpen = (mode === 'speaking' ? Math.abs(Math.sin(elapsed * 9.0)) * 0.025 : 0) + voiceLevel * 0.032;
         const mouthShift = isMouthZone[i] * (y < 0.645 ? -speakOpen : speakOpen * 0.35);
 
-        arr[i3] = x + drift;
+        arr[i3] = x + Math.sin(elapsed * 1.1 + phase) * 0.005;
         arr[i3 + 1] = y + Math.cos(elapsed * 0.9 + phase) * 0.003 + mouthShift;
-        arr[i3 + 2] = z + faceWave;
+        arr[i3 + 2] = z + isFaceZone[i] * Math.sin(elapsed * waveSpeed + phase) * waveAmp;
       }
       posAttr.needsUpdate = true;
 
@@ -825,7 +812,7 @@
         r.line.rotation.z = elapsed * (r.speed + Math.sign(r.speed) * voiceLevel * 0.3);
       });
 
-      // Flowing Side Energy Wave Mountains
+      // Flowing Side Waves
       const waveReveal = Math.max(0, (ease - 0.4) / 0.6);
       const wSpeed = (mode === 'speaking' ? 2.8 : mode === 'thinking' ? 2.1 : 1.15) + voiceLevel * 2.5;
       waveLines.forEach((wl, rIdx) => {
@@ -833,22 +820,41 @@
         const wp = wl.line.geometry.attributes.position;
         for (let i = 0; i <= waveSegs; i++) {
           const x = wp.getX(i);
-          const centerMask = Math.min(1, Math.pow(Math.abs(x) / 1.8, 1.5));
-          const amp = 1 + voiceLevel * 1.15;
+          const mask = Math.min(1, Math.pow(Math.abs(x) / 1.8, 1.5));
           const h = (Math.sin(x * 1.25 + elapsed * wSpeed + rIdx * 0.45) * 0.38 +
-                     Math.cos(x * 2.1 - elapsed * wSpeed * 0.7 + rIdx * 0.3) * 0.22) * centerMask * amp;
+                     Math.cos(x * 2.1 - elapsed * wSpeed * 0.7 + rIdx * 0.3) * 0.22) * mask * (1 + voiceLevel * 1.15);
           wp.setY(i, wl.yBase + h);
         }
         wp.needsUpdate = true;
       });
 
-      // Pulse amber face core
+      // Smooth Head & Eye Tracking + Blink Mirroring
+      currentLookX += (targetLookX - currentLookX) * 0.10;
+      currentLookY += (targetLookY - currentLookY) * 0.10;
+      currentEyeX += (targetEyeX - currentEyeX) * 0.20;
+      currentEyeY += (targetEyeY - currentEyeY) * 0.20;
+      currentBlinkL += (targetBlinkL - currentBlinkL) * 0.35;
+      currentBlinkR += (targetBlinkR - currentBlinkR) * 0.35;
+
+      bustGroup.rotation.y = currentLookX;
+      bustGroup.rotation.x = currentLookY * 0.45;
+      bustGroup.position.y = Math.sin(elapsed * 0.75) * 0.03;
+
+      const eyeReveal = Math.max(0, (ease - 0.35) / 0.65);
+      eyeSpriteL.position.set(-0.21 + currentEyeX, 1.18 + currentEyeY, 0.70);
+      eyeSpriteR.position.set( 0.21 + currentEyeX, 1.18 + currentEyeY, 0.70);
+      eyeSpriteL.scale.set(0.18, Math.max(0.018, 0.14 * (1 - currentBlinkL)), 1);
+      eyeSpriteR.scale.set(0.18, Math.max(0.018, 0.14 * (1 - currentBlinkR)), 1);
+      eyeMatL.opacity = eyeReveal * 0.95;
+      eyeMatR.opacity = eyeReveal * 0.95;
+
+      // Pulse amber face core & blue chest core
       const basePulse =
         mode === 'speaking' ? 1 + Math.sin(elapsed * 9.8) * 0.18 :
         mode === 'thinking' ? 1 + Math.sin(elapsed * 5.2) * 0.12 :
         1 + Math.sin(elapsed * 2.1) * 0.06;
-      const voicePulse = basePulse + voiceLevel * 0.52;
-      faceCoreSprite.scale.set(1.38 * voicePulse, 1.12 * voicePulse, 1);
+      const vPulse = basePulse + voiceLevel * 0.52;
+      faceCoreSprite.scale.set(1.38 * vPulse, 1.12 * vPulse, 1);
       faceCoreMat.opacity = Math.max(0, (ease - 0.25) / 0.75) * Math.min(0.95, 0.76 + voiceLevel * 0.3);
 
       const cPulse = 1 + Math.sin(elapsed * 2.4 + 0.8) * 0.09 + voiceLevel * 0.22;
@@ -867,13 +873,6 @@
         lp.needsUpdate = true;
         item.line.material.opacity = Math.max(0, (ease - 0.32) / 0.68) * Math.min(1, 0.72 + Math.random() * 0.28 + voiceLevel * 0.3);
       });
-
-      // Smooth head tracking
-      currentLookX += (targetLookX - currentLookX) * 0.08;
-      currentLookY += (targetLookY - currentLookY) * 0.08;
-      bustGroup.rotation.y = currentLookX;
-      bustGroup.rotation.x = currentLookY * 0.45;
-      bustGroup.position.y = Math.sin(elapsed * 0.75) * 0.03;
 
       renderer.render(scene, camera);
     }
