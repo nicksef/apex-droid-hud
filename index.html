@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>A.P.E.X. Intelligence — Humanoid View</title>
+  <title>A.P.E.X. Intelligence — Humanoid Interface</title>
   <style>
     * {
       margin: 0;
@@ -12,7 +12,7 @@
     }
 
     body {
-      background: radial-gradient(circle at 50% 48%, #071324 0%, #030812 58%, #010307 100%);
+      background: #040911;
       color: #66d9ff;
       font-family: 'Courier New', Courier, monospace;
       overflow: hidden;
@@ -22,78 +22,26 @@
       touch-action: none;
     }
 
-    #canvas-container {
+    #canvas {
       position: fixed;
       inset: 0;
-      z-index: 1;
+      width: 100vw;
+      height: 100vh;
+      display: block;
     }
 
-    #cam-video {
-      position: fixed;
-      top: 16px;
-      left: 16px;
-      width: 104px;
-      height: 78px;
-      object-fit: cover;
-      border: 1px solid rgba(0, 212, 255, 0.5);
-      border-radius: 6px;
-      z-index: 12;
-      opacity: 0;
-      pointer-events: none;
-      transform: scaleX(-1);
-      transition: opacity 0.3s ease;
-    }
-
-    #cam-video.visible {
-      opacity: 0.82;
-    }
-
+    /* Upper-right minimal status matching the photo */
     .hud-status {
       position: fixed;
-      right: 10vw;
-      top: 28%;
+      right: 12vw;
+      top: 30%;
       z-index: 5;
       pointer-events: none;
-      text-align: left;
-    }
-
-    .hud-status-line {
       font-size: clamp(9px, 1.8vw, 11px);
       letter-spacing: 2px;
       color: #7ee8ff;
       text-shadow: 0 0 8px rgba(0, 212, 255, 0.9), 0 0 18px rgba(0, 140, 255, 0.5);
       white-space: nowrap;
-    }
-
-    .hud-status-sub {
-      font-size: 9px;
-      letter-spacing: 1.5px;
-      color: rgba(126, 232, 255, 0.6);
-      margin-top: 4px;
-      white-space: nowrap;
-    }
-
-    .mic-meter-wrap {
-      margin-top: 8px;
-      width: 96px;
-      height: 4px;
-      background: rgba(0, 212, 255, 0.14);
-      border-radius: 3px;
-      overflow: hidden;
-      opacity: 0;
-      transition: opacity 0.25s ease;
-    }
-
-    .mic-meter-wrap.active {
-      opacity: 1;
-    }
-
-    .mic-meter-bar {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, #ffae00, #ff6a00);
-      box-shadow: 0 0 8px rgba(255, 140, 0, 0.85);
-      transition: width 0.05s linear;
     }
 
     .hud-controls {
@@ -103,46 +51,37 @@
       transform: translateX(-50%);
       z-index: 10;
       display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
       gap: 6px;
       padding: 6px 8px;
-      border: 1px solid rgba(0, 195, 255, 0.22);
-      background: rgba(3, 9, 18, 0.68);
+      border: 1px solid rgba(0, 195, 255, 0.2);
+      background: rgba(3, 9, 18, 0.55);
       backdrop-filter: blur(8px);
       border-radius: 6px;
-      max-width: 96vw;
     }
 
     .hud-btn {
       background: transparent;
-      border: 1px solid rgba(0, 195, 255, 0.28);
-      color: rgba(140, 234, 255, 0.88);
+      border: 1px solid rgba(0, 195, 255, 0.26);
+      color: rgba(140, 234, 255, 0.85);
       font-family: 'Courier New', Courier, monospace;
       font-size: 9px;
-      letter-spacing: 1.2px;
-      padding: 6px 9px;
+      letter-spacing: 1.3px;
+      padding: 6px 10px;
       cursor: pointer;
       border-radius: 4px;
-      transition: all 0.2s ease;
       text-transform: uppercase;
       white-space: nowrap;
     }
 
-    .hud-btn:hover {
-      border-color: #00d4ff;
-      color: #fff;
-    }
-
     .hud-btn.active {
-      background: rgba(0, 195, 255, 0.22);
+      background: rgba(0, 195, 255, 0.2);
       border-color: #00e5ff;
       color: #fff;
       box-shadow: 0 0 10px rgba(0, 212, 255, 0.45);
     }
 
     .hud-btn.amber {
-      border-color: rgba(255, 165, 0, 0.45);
+      border-color: rgba(255, 165, 0, 0.42);
       color: #ffd080;
     }
 
@@ -155,563 +94,346 @@
   </style>
 </head>
 <body>
-  <div id="canvas-container"></div>
-  <video id="cam-video" playsinline muted autoplay></video>
-
-  <div class="hud-status">
-    <div class="hud-status-line" id="status-text">ASSEMBLING... 0%</div>
-    <div class="hud-status-sub" id="status-sub">HUMANOID VIEW</div>
-    <div class="mic-meter-wrap" id="mic-meter-wrap">
-      <div class="mic-meter-bar" id="mic-meter-bar"></div>
-    </div>
-  </div>
+  <canvas id="canvas"></canvas>
+  <div class="hud-status" id="status-text">ASSEMBLING... 0%</div>
 
   <div class="hud-controls">
     <button class="hud-btn active" data-mode="idle">Idle</button>
-    <button class="hud-btn" data-mode="thinking">Thinking</button>
     <button class="hud-btn" data-mode="speaking">Speaking</button>
-    <button class="hud-btn" id="btn-cam">Eye Track</button>
     <button class="hud-btn amber" id="btn-mic">Mic Glow</button>
-    <button class="hud-btn amber" id="btn-reassemble">Replay</button>
+    <button class="hud-btn amber" id="btn-replay">Replay</button>
   </div>
 
-  <!-- Three.js -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-
-  <!-- Real Eye & Head Tracking via MediaPipe Face Landmarker -->
-  <script type="module">
-    import {
-      FaceLandmarker,
-      FilesetResolver
-    } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
-
-    window._ApexEyeTracker = {
-      landmarker: null,
-      loading: false,
-      ready: false,
-      async init() {
-        if (this.ready || this.loading) return;
-        this.loading = true;
-        try {
-          const filesetResolver = await FilesetResolver.forVisionTasks(
-            "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
-          );
-          this.landmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
-            baseOptions: {
-              modelAssetPath:
-                "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
-              delegate: "GPU"
-            },
-            outputFaceBlendshapes: true,
-            runningMode: "VIDEO",
-            numFaces: 1
-          });
-          this.ready = true;
-        } catch (e) {
-          console.error("MediaPipe init error:", e);
-        } finally {
-          this.loading = false;
-        }
-      },
-      detect(videoEl, timestampMs) {
-        if (!this.ready || !this.landmarker || videoEl.readyState < 2) return null;
-        try {
-          return this.landmarker.detectForVideo(videoEl, timestampMs);
-        } catch (e) {
-          return null;
-        }
-      }
-    };
-  </script>
-
   <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
     const statusText = document.getElementById('status-text');
-    const statusSub = document.getElementById('status-sub');
-    const camVideo = document.getElementById('cam-video');
-    const btnCam = document.getElementById('btn-cam');
     const btnMic = document.getElementById('btn-mic');
-    const micMeterWrap = document.getElementById('mic-meter-wrap');
-    const micMeterBar = document.getElementById('mic-meter-bar');
 
-    if (typeof THREE === 'undefined') {
-      statusText.textContent = 'WEBGL LOAD ERROR';
-      throw new Error('Three.js failed to load.');
+    let W = 0, H = 0, dpr = Math.min(window.devicePixelRatio || 1, 2);
+    function resize() {
+      W = window.innerWidth;
+      H = window.innerHeight;
+      canvas.width = W * dpr;
+      canvas.height = H * dpr;
+      canvas.style.width = W + 'px';
+      canvas.style.height = H + 'px';
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // Exact silhouette half-width function matching the reference photo
+    // t in [0, 1]: 0 = crown of head, 0.44 = chin, 0.62 = neck base, 1.0 = lower chest/shoulders
+    function getHalfWidth(t) {
+      if (t < 0 || t > 1) return 0;
+      if (t < 0.16) {
+        // Smooth rounded cranium dome
+        const u = t / 0.16;
+        return 0.168 * Math.sqrt(Math.max(0, 1 - Math.pow(1 - u, 2)));
+      } else if (t < 0.28) {
+        // Forehead to cheekbones
+        const u = (t - 0.16) / 0.12;
+        return 0.168 + Math.sin(u * Math.PI) * 0.006;
+      } else if (t < 0.44) {
+        // Smooth tapered jawline to chin
+        const u = (t - 0.28) / 0.16;
+        return 0.168 - Math.pow(u, 1.35) * 0.072;
+      } else if (t < 0.47) {
+        // Under chin transition into neck
+        const u = (t - 0.44) / 0.03;
+        return 0.096 - u * 0.008;
+      } else if (t < 0.63) {
+        // Slender neck flaring smoothly into trapezius
+        const u = (t - 0.47) / 0.16;
+        return 0.088 + Math.pow(u, 2.1) * 0.095;
+      } else {
+        // Broad sweeping shoulders curving down & outward
+        const u = (t - 0.63) / 0.37;
+        return 0.183 + Math.pow(u, 0.56) * 0.35;
+      }
     }
 
-    const container = document.getElementById('canvas-container');
-    const scene = new THREE.Scene();
-
-    const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 100);
-    let camRadius = window.innerWidth < 650 ? 6.9 : 5.3;
-    let camTheta = 0;
-    let camPhi = 0.03;
-
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    container.appendChild(renderer.domElement);
-
-    const worldGroup = new THREE.Group();
-    scene.add(worldGroup);
-
-    const bustGroup = new THREE.Group();
-    worldGroup.add(bustGroup);
-
-    // Tracking state
-    let targetLookX = 0, targetLookY = 0;
-    let currentLookX = 0, currentLookY = 0;
-
-    // Built-in Mouse/Touch Drag Rotate + Pinch/Scroll Zoom
-    let isDragging = false, prevX = 0, prevY = 0;
-    let pinchStartDist = 0, pinchStartRadius = camRadius;
-
-    function updateCamera() {
-      camPhi = Math.max(-0.55, Math.min(0.55, camPhi));
-      camRadius = Math.max(3.2, Math.min(10.5, camRadius));
-      camera.position.x = camRadius * Math.sin(camTheta) * Math.cos(camPhi);
-      camera.position.y = 0.10 + camRadius * Math.sin(camPhi);
-      camera.position.z = camRadius * Math.cos(camTheta) * Math.cos(camPhi);
-      camera.lookAt(0, 0.02, 0);
-    }
-    updateCamera();
-
-    renderer.domElement.addEventListener('pointerdown', (e) => {
-      isDragging = true; prevX = e.clientX; prevY = e.clientY;
-    });
-    window.addEventListener('pointermove', (e) => {
-      if (!camActive) {
-        targetLookX = ((e.clientX / window.innerWidth) - 0.5) * 0.45;
-        targetLookY = ((e.clientY / window.innerHeight) - 0.5) * 0.22;
-      }
-      if (!isDragging) return;
-      camTheta -= (e.clientX - prevX) * 0.0065;
-      camPhi += (e.clientY - prevY) * 0.0045;
-      prevX = e.clientX; prevY = e.clientY;
-      updateCamera();
-    });
-    window.addEventListener('pointerup', () => { isDragging = false; });
-
-    renderer.domElement.addEventListener('wheel', (e) => {
-      camRadius += e.deltaY * 0.004;
-      updateCamera();
-    }, { passive: true });
-
-    renderer.domElement.addEventListener('touchstart', (e) => {
-      if (e.touches.length === 2) {
-        isDragging = false;
-        pinchStartDist = Math.hypot(
-          e.touches[0].clientX - e.touches[1].clientX,
-          e.touches[0].clientY - e.touches[1].clientY
-        );
-        pinchStartRadius = camRadius;
-      }
-    }, { passive: true });
-
-    renderer.domElement.addEventListener('touchmove', (e) => {
-      if (e.touches.length === 2 && pinchStartDist > 0) {
-        const dist = Math.hypot(
-          e.touches[0].clientX - e.touches[1].clientX,
-          e.touches[0].clientY - e.touches[1].clientY
-        );
-        camRadius = pinchStartRadius * (pinchStartDist / dist);
-        updateCamera();
-      }
-    }, { passive: true });
-
-    // Eye Tracking Button (MediaPipe Face Landmarker)
-    let camActive = false, camStream = null, lastVideoTime = -1;
-
-    btnCam.addEventListener('click', async () => {
-      if (camActive) {
-        camActive = false;
-        btnCam.classList.remove('active');
-        camVideo.classList.remove('visible');
-        if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
-        statusSub.textContent = 'EYE TRACK: OFF';
-        return;
-      }
-      try {
-        statusSub.textContent = 'LOADING EYE AI...';
-        camStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 } },
-          audio: false
-        });
-        camVideo.srcObject = camStream;
-        await camVideo.play();
-        camActive = true;
-        btnCam.classList.add('active');
-        camVideo.classList.add('visible');
-
-        if (window._ApexEyeTracker) {
-          await window._ApexEyeTracker.init();
-          statusSub.textContent = window._ApexEyeTracker.ready
-            ? 'EYE TRACK: ACTIVE'
-            : 'EYE AI FAILED';
-        }
-      } catch (err) {
-        statusSub.textContent = 'CAM DENIED / HTTPS';
-      }
-    });
-
-    function sampleEyeTracking() {
-      if (!camActive || !window._ApexEyeTracker || !window._ApexEyeTracker.ready) return;
-      if (camVideo.currentTime === lastVideoTime) return;
-      lastVideoTime = camVideo.currentTime;
-
-      const results = window._ApexEyeTracker.detect(camVideo, performance.now());
-      if (!results || !results.faceLandmarks || results.faceLandmarks.length === 0) return;
-
-      const lm = results.faceLandmarks[0];
-      const nose = lm[1];
-      targetLookX = (0.5 - nose.x) * 1.05;
-      targetLookY = (nose.y - 0.5) * 0.58;
+    // Generate soft aura/mist particles around the silhouette edge
+    const mistParticles = [];
+    for (let i = 0; i < 650; i++) {
+      const t = Math.random() * 0.99;
+      const hw = getHalfWidth(t);
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const dist = Math.pow(Math.random(), 1.8) * 0.095;
+      const size = 0.7 + Math.random() * 1.9;
+      mistParticles.push({
+        t,
+        nx: side * (hw + dist - 0.012),
+        size,
+        alpha: 0.18 + Math.random() * 0.62,
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.6 + Math.random() * 1.2
+      });
     }
 
-    // Microphone Voice Glow
+    // Floating sparks rising above the head (matches the top of the photo)
+    const topParticles = [];
+    for (let i = 0; i < 160; i++) {
+      topParticles.push({
+        nx: (Math.random() - 0.5) * 0.24,
+        t: -Math.random() * 0.14,
+        size: 0.8 + Math.random() * 1.8,
+        alpha: 0.15 + Math.random() * 0.55,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+
+    // Golden lightning vein paths rising from chest core into neck
+    const veinPaths = [
+      [[0, 0.90], [-0.01, 0.81], [0.008, 0.73], [-0.015, 0.65], [0.0, 0.57]],
+      [[0, 0.90], [0.018, 0.81], [0.042, 0.73], [0.068, 0.66], [0.055, 0.59]],
+      [[0, 0.90], [-0.018, 0.81], [-0.042, 0.73], [-0.068, 0.66], [-0.055, 0.59]],
+      [[0.042, 0.73], [0.078, 0.70], [0.096, 0.64]],
+      [[-0.042, 0.73], [-0.078, 0.70], [-0.096, 0.64]],
+      [[0.008, 0.73], [0.028, 0.68], [0.036, 0.61]],
+      [[0.008, 0.73], [-0.024, 0.68], [-0.032, 0.61]]
+    ];
+
+    // Mode & Mic State
+    let mode = 'idle';
+    let progress = 0;
+    let isAssembling = true;
     let micActive = false, micStream = null, audioCtx = null, analyser = null, freqData = null, voiceLevel = 0;
+
+    document.querySelectorAll('.hud-btn[data-mode]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.hud-btn[data-mode]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        mode = btn.dataset.mode;
+      });
+    });
+
+    document.getElementById('btn-replay').addEventListener('click', () => {
+      progress = 0;
+      isAssembling = true;
+    });
 
     btnMic.addEventListener('click', async () => {
       if (micActive) {
         micActive = false;
         btnMic.classList.remove('active');
-        micMeterWrap.classList.remove('active');
-        if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
-        if (audioCtx) { audioCtx.close(); audioCtx = null; }
+        if (micStream) micStream.getTracks().forEach(t => t.stop());
+        if (audioCtx) audioCtx.close();
         voiceLevel = 0;
-        micMeterBar.style.width = '0%';
-        statusSub.textContent = 'MIC GLOW: OFF';
         return;
       }
       try {
-        micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
         const AC = window.AudioContext || window.webkitAudioContext;
         audioCtx = new AC();
-        const src = audioCtx.createMediaStreamSource(micStream);
         analyser = audioCtx.createAnalyser();
         analyser.fftSize = 256;
-        analyser.smoothingTimeConstant = 0.72;
-        src.connect(analyser);
+        audioCtx.createMediaStreamSource(micStream).connect(analyser);
         freqData = new Uint8Array(analyser.frequencyBinCount);
         micActive = true;
         btnMic.classList.add('active');
-        micMeterWrap.classList.add('active');
-        statusSub.textContent = 'MIC GLOW: LISTENING';
-      } catch (err) {
-        statusSub.textContent = 'MIC DENIED / HTTPS';
+      } catch (e) {
+        statusText.textContent = 'MIC DENIED';
       }
     });
 
-    function sampleMicLevel() {
+    function sampleMic() {
       if (!micActive || !analyser) { voiceLevel *= 0.85; return; }
       analyser.getByteFrequencyData(freqData);
-      let sum = 0;
-      for (let i = 2; i < 40; i++) sum += freqData[i];
-      const target = Math.min(1, Math.max(0, (sum / 38 / 255 - 0.04) * 2.8));
-      voiceLevel += (target - voiceLevel) * 0.25;
-      micMeterBar.style.width = Math.round(voiceLevel * 100) + '%';
+      let s = 0;
+      for (let i = 2; i < 40; i++) s += freqData[i];
+      const tgt = Math.min(1, Math.max(0, (s / 38 / 255 - 0.04) * 2.8));
+      voiceLevel += (tgt - voiceLevel) * 0.25;
     }
 
-    // Soft radial glow textures
-    function createGlowTexture(c0, c1, c2) {
-      const s = 128, c = document.createElement('canvas');
-      c.width = s; c.height = s;
-      const ctx = c.getContext('2d');
-      const g = ctx.createRadialGradient(s/2, s/2, 1, s/2, s/2, s/2);
-      g.addColorStop(0, c0); g.addColorStop(0.30, c1); g.addColorStop(1, c2);
-      ctx.fillStyle = g; ctx.fillRect(0, 0, s, s);
-      return new THREE.CanvasTexture(c);
-    }
-    const blueGlowTex = createGlowTexture('rgba(220,248,255,1)', 'rgba(0,175,255,0.52)', 'rgba(0,60,170,0)');
-    const amberGlowTex = createGlowTexture('rgba(255,245,190,1)', 'rgba(255,135,0,0.62)', 'rgba(255,50,0,0)');
+    let lastTime = performance.now();
 
-    // -----------------------------------------
-    // PHOTO-MATCHED SMOOTH HUMAN SILHOUETTE
-    // Smooth oval head -> tapered jaw -> slender neck -> sweeping shoulders & chest
-    // -----------------------------------------
-    function getPhotoBustProfile(y) {
-      if (y > 0.22) {
-        // Head: clean human proportions matching the reference photo
-        const t = (y - 0.22) / 1.72; // 0 = chin base, 1 = top of crown
-        if (t >= 1) return { rx: 0, rz: 0, valid: false };
-        let rx, rz;
-        if (t < 0.34) {
-          // Smooth tapered jawline to rounded chin
-          const u = t / 0.34;
-          rx = 0.22 + Math.pow(u, 0.72) * 0.44;
-          rz = 0.24 + Math.pow(u, 0.72) * 0.46;
-        } else if (t < 0.62) {
-          // Mid-face to upper cranium
-          const u = (t - 0.34) / 0.28;
-          rx = 0.66 + Math.sin(u * Math.PI) * 0.04;
-          rz = 0.70 + Math.sin(u * Math.PI) * 0.04;
-        } else {
-          // Smooth rounded top dome
-          const u = (t - 0.62) / 0.38;
-          const dome = Math.sqrt(Math.max(0, 1 - u * u));
-          rx = 0.66 * dome;
-          rz = 0.70 * dome;
-        }
-        return { rx, rz, valid: true };
-      } else if (y > -0.46) {
-        // Neck: slender human neck flaring smoothly into trapezius
-        const t = (y + 0.46) / 0.68; // 0 = collar base, 1 = chin base
-        const trap = Math.pow(1 - t, 1.85) * 0.24;
-        return { rx: 0.33 + trap, rz: 0.32 + trap * 0.55, valid: true };
-      } else {
-        // Broad sweeping shoulders curving down smoothly
-        const t = (-0.46 - y) / 1.48; // 0 = neck base, 1 = lower chest edge
-        const ease = Math.pow(Math.min(1, t), 0.54);
-        return { rx: 0.57 + ease * 1.68, rz: 0.45 + ease * 0.36 - t * 0.08, valid: true };
-      }
-    }
+    function draw(now) {
+      requestAnimationFrame(draw);
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+      const elapsed = now / 1000;
 
-    const contourLinesGroup = new THREE.Group();
-    bustGroup.add(contourLinesGroup);
-
-    const targetPositions = [], startPositions = [], colors = [], phases = [], isFaceZone = [], lineMeshes = [];
-    const numRings = 64, yMin = -1.94, yMax = 1.92;
-
-    for (let r = 0; r < numRings; r++) {
-      const y = yMin + (r / (numRings - 1)) * (yMax - yMin);
-      const { rx, rz, valid } = getPhotoBustProfile(y);
-      if (!valid || rx < 0.03) continue;
-
-      const segs = Math.max(56, Math.floor((rx + rz) * 92));
-      const ringPts = [], ringCols = [];
-
-      for (let i = 0; i <= segs; i++) {
-        const angle = (i / segs) * Math.PI * 2;
-        const x = Math.cos(angle) * rx;
-        const z = Math.sin(angle) * rz;
-
-        // Curve chest contour lines slightly downward toward the chest core (like the photo)
-        let yOffset = 0;
-        if (y < -0.45) {
-          const chestBlend = Math.min(1, (-0.45 - y) / 1.0);
-          const centerDip = Math.exp(-Math.pow(x / 0.65, 2));
-          yOffset = -chestBlend * centerDip * 0.22;
-        }
-
-        const py = y + yOffset;
-        const onFront = z > 0.12;
-        const faceDist = Math.hypot(x * 1.12, (y - 1.04) * 1.32);
-
-        let cr, cg, cb, faceBlend = 0;
-        if (onFront && faceDist < 0.60) {
-          // Warm amber/orange face glow matching the photo
-          faceBlend = Math.pow(1 - faceDist / 0.60, 0.78);
-          cr = THREE.MathUtils.lerp(0.05, 1.0, faceBlend);
-          cg = THREE.MathUtils.lerp(0.75, 0.62, faceBlend);
-          cb = THREE.MathUtils.lerp(1.0, 0.05, faceBlend);
-        } else {
-          // Electric cyan-blue silhouette rim
-          const rim = Math.abs(Math.cos(angle)) * 0.45 + 0.55;
-          cr = 0.04 * rim;
-          cg = 0.72 * rim;
-          cb = 1.0 * rim;
-        }
-
-        ringPts.push(x, py, z);
-        ringCols.push(cr, cg, cb);
-
-        if (i < segs) {
-          targetPositions.push(x, py, z);
-          const swirlAngle = (y - yMin) * 2.2 + angle * 0.5;
-          const swirlRad = 1.8 + Math.random() * 2.4;
-          startPositions.push(
-            Math.cos(swirlAngle) * swirlRad,
-            (y * 0.5) + (Math.random() - 0.5) * 1.2,
-            Math.sin(swirlAngle) * swirlRad * 0.6
-          );
-          colors.push(cr, cg, cb);
-          phases.push(Math.random() * Math.PI * 2);
-          isFaceZone.push(faceBlend);
-        }
-      }
-
-      const lGeo = new THREE.BufferGeometry();
-      lGeo.setAttribute('position', new THREE.Float32BufferAttribute(ringPts, 3));
-      lGeo.setAttribute('color', new THREE.Float32BufferAttribute(ringCols, 3));
-      const lMat = new THREE.LineBasicMaterial({
-        vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending
-      });
-      const line = new THREE.Line(lGeo, lMat);
-      contourLinesGroup.add(line);
-      lineMeshes.push(line);
-    }
-
-    // Dissipating cyan mist particles around head, neck & shoulders (matching photo)
-    const auraCount = 2600;
-    for (let i = 0; i < auraCount; i++) {
-      const y = yMin + Math.random() * (yMax - yMin + 0.42);
-      const { rx, rz, valid } = getPhotoBustProfile(Math.min(yMax - 0.05, Math.max(yMin, y)));
-      if (!valid) continue;
-      const angle = Math.random() * Math.PI * 2;
-      const spread = 0.03 + Math.pow(Math.random(), 1.65) * 0.62;
-      const x = Math.cos(angle) * (rx + spread);
-      const z = Math.sin(angle) * (rz + spread);
-
-      targetPositions.push(x, y, z);
-      startPositions.push(x * 2.7, y + (Math.random() - 0.5) * 4.5, z * 2.7);
-      colors.push(0.05, 0.70, 1.0);
-      phases.push(Math.random() * Math.PI * 2);
-      isFaceZone.push(0);
-    }
-
-    const totalParticles = targetPositions.length / 3;
-    const particleGeo = new THREE.BufferGeometry();
-    particleGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(startPositions), 3));
-    particleGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    const particleMat = new THREE.PointsMaterial({
-      size: 0.038, vertexColors: true, transparent: true, opacity: 0.90,
-      blending: THREE.AdditiveBlending, depthWrite: false, map: blueGlowTex
-    });
-    bustGroup.add(new THREE.Points(particleGeo, particleMat));
-
-    // Glowing Amber Face Core (matches the orange center in the photo)
-    const faceCoreMat = new THREE.SpriteMaterial({
-      map: amberGlowTex, color: 0xff8c00, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false
-    });
-    const faceCoreSprite = new THREE.Sprite(faceCoreMat);
-    faceCoreSprite.position.set(0, 1.04, 0.65);
-    bustGroup.add(faceCoreSprite);
-
-    // Bright Electric-Blue Chest Core
-    const chestCoreMat = new THREE.SpriteMaterial({
-      map: blueGlowTex, color: 0x33d6ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false
-    });
-    const chestCoreSprite = new THREE.Sprite(chestCoreMat);
-    chestCoreSprite.position.set(0, -1.55, 0.58);
-    bustGroup.add(chestCoreSprite);
-
-    // Golden Branching Lightning Veins rising from Chest Core into Neck
-    const lightningBranches = [
-      [[0, -1.55, 0.58], [-0.03, -1.24, 0.53], [0.02, -0.94, 0.49], [-0.04, -0.62, 0.44], [0.0, -0.22, 0.39]],
-      [[0, -1.55, 0.58], [0.06, -1.20, 0.52], [0.16, -0.88, 0.47], [0.27, -0.58, 0.42], [0.22, -0.28, 0.38]],
-      [[0, -1.55, 0.58], [-0.06, -1.20, 0.52], [-0.16, -0.88, 0.47], [-0.27, -0.58, 0.42], [-0.22, -0.28, 0.38]],
-      [[0.16, -0.88, 0.47], [0.32, -0.72, 0.43], [0.41, -0.46, 0.39]],
-      [[-0.16, -0.88, 0.47], [-0.32, -0.72, 0.43], [-0.41, -0.46, 0.39]],
-      [[0.02, -0.94, 0.49], [0.11, -0.72, 0.45], [0.14, -0.44, 0.40]],
-      [[0.02, -0.94, 0.49], [-0.10, -0.72, 0.45], [-0.13, -0.44, 0.40]]
-    ];
-    const lightningLines = lightningBranches.map((pts, idx) => {
-      const vecs = pts.map(p => new THREE.Vector3(p[0], p[1], p[2]));
-      const geo = new THREE.BufferGeometry().setFromPoints(vecs);
-      const mat = new THREE.LineBasicMaterial({
-        color: idx < 5 ? 0xffc04d : 0xffaa22, transparent: true, opacity: 0, blending: THREE.AdditiveBlending
-      });
-      const line = new THREE.Line(geo, mat);
-      bustGroup.add(line);
-      return { line, basePts: vecs };
-    });
-
-    // Mode Controls
-    let mode = 'idle', assemblyProgress = 0, isAssembling = true;
-    const modeButtons = document.querySelectorAll('.hud-btn[data-mode]');
-    modeButtons.forEach(btn => {
-      btn.addEventListener('click', () => {
-        modeButtons.forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        mode = btn.dataset.mode;
-        if (!isAssembling) {
-          statusText.textContent = mode === 'idle' ? 'ASSEMBLING... 100%' : mode.toUpperCase() + ' // ACTIVE';
-        }
-      });
-    });
-
-    document.getElementById('btn-reassemble').addEventListener('click', () => {
-      assemblyProgress = 0; isAssembling = true;
-      statusSub.textContent = 'REINITIALIZING';
-    });
-
-    const clock = new THREE.Clock();
-    function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
-
-    function animate() {
-      requestAnimationFrame(animate);
-      const dt = Math.min(clock.getDelta(), 0.05);
-      const elapsed = clock.getElapsedTime();
-
-      sampleEyeTracking();
-      sampleMicLevel();
+      sampleMic();
 
       if (isAssembling) {
-        assemblyProgress = Math.min(1, assemblyProgress + dt / 3.2);
-        statusText.textContent = 'ASSEMBLING... ' + Math.floor(assemblyProgress * 100) + '%';
-        if (assemblyProgress >= 1) {
-          isAssembling = false;
-          statusText.textContent = mode === 'idle' ? 'ASSEMBLING... 100%' : mode.toUpperCase() + ' // ACTIVE';
-          if (!camActive && !micActive) statusSub.textContent = 'HUMANOID VIEW';
-        }
+        progress = Math.min(1, progress + dt / 2.6);
+        statusText.textContent = 'ASSEMBLING... ' + Math.floor(progress * 100) + '%';
+        if (progress >= 1) isAssembling = false;
       }
 
-      const ease = easeOutCubic(assemblyProgress);
-      const posAttr = particleGeo.attributes.position;
-      const arr = posAttr.array;
+      const ease = 1 - Math.pow(1 - progress, 3);
 
-      const waveSpeed = (mode === 'thinking' ? 4.4 : mode === 'speaking' ? 7.6 : 1.6) + voiceLevel * 6.0;
-      const waveAmp = (mode === 'speaking' ? 0.045 : mode === 'thinking' ? 0.022 : 0.008) + voiceLevel * 0.08;
+      // Clear with deep dark blue-black matching the photo screen
+      ctx.fillStyle = '#050b14';
+      ctx.fillRect(0, 0, W, H);
 
-      for (let i = 0; i < totalParticles; i++) {
-        const i3 = i * 3;
-        const x = THREE.MathUtils.lerp(startPositions[i3], targetPositions[i3], ease);
-        const y = THREE.MathUtils.lerp(startPositions[i3 + 1], targetPositions[i3 + 1], ease);
-        const z = THREE.MathUtils.lerp(startPositions[i3 + 2], targetPositions[i3 + 2], ease);
-        const phase = phases[i];
+      // Figure scale & center
+      const figH = Math.min(H * 0.80, W * 0.92);
+      const cx = W * 0.5;
+      const topY = (H - figH) * 0.52;
 
-        arr[i3] = x + Math.sin(elapsed * 1.1 + phase) * 0.005;
-        arr[i3 + 1] = y + Math.cos(elapsed * 0.9 + phase) * 0.004;
-        arr[i3 + 2] = z + isFaceZone[i] * Math.sin(elapsed * waveSpeed + phase) * waveAmp;
-      }
-      posAttr.needsUpdate = true;
+      // Soft ambient blue aura behind bust
+      const auraGrad = ctx.createRadialGradient(cx, topY + figH * 0.45, figH * 0.05, cx, topY + figH * 0.45, figH * 0.62);
+      auraGrad.addColorStop(0, 'rgba(0, 150, 255, 0.16)');
+      auraGrad.addColorStop(0.55, 'rgba(0, 90, 200, 0.07)');
+      auraGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = auraGrad;
+      ctx.fillRect(0, 0, W, H);
 
-      // Contour lines fade in cleanly
-      const lineAlpha = Math.max(0, (ease - 0.3) / 0.7) * (0.62 + voiceLevel * 0.18);
-      lineMeshes.forEach(l => { l.material.opacity = lineAlpha; });
+      // 1. Bright electric-blue chest core glow
+      const chestX = cx;
+      const chestY = topY + figH * 0.90;
+      const chestPulse = 1 + Math.sin(elapsed * 2.4) * 0.08 + voiceLevel * 0.2;
+      const chestGrad = ctx.createRadialGradient(chestX, chestY, 2, chestX, chestY, figH * 0.18 * chestPulse);
+      chestGrad.addColorStop(0, `rgba(210, 250, 255, ${0.95 * ease})`);
+      chestGrad.addColorStop(0.18, `rgba(0, 195, 255, ${0.72 * ease})`);
+      chestGrad.addColorStop(0.55, `rgba(0, 110, 255, ${0.22 * ease})`);
+      chestGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = chestGrad;
+      ctx.beginPath();
+      ctx.arc(chestX, chestY, figH * 0.18 * chestPulse, 0, Math.PI * 2);
+      ctx.fill();
 
-      // Smooth head tracking (from pointer or Eye Track)
-      currentLookX += (targetLookX - currentLookX) * 0.10;
-      currentLookY += (targetLookY - currentLookY) * 0.10;
-      bustGroup.rotation.y = currentLookX;
-      bustGroup.rotation.x = currentLookY * 0.45;
-      bustGroup.position.y = Math.sin(elapsed * 0.75) * 0.03;
+      // 2. Warm amber/orange face core glow
+      const faceY = topY + figH * 0.275;
+      const speakPulse = (mode === 'speaking' ? Math.sin(elapsed * 9.5) * 0.14 : Math.sin(elapsed * 2.0) * 0.05) + voiceLevel * 0.35;
+      const faceR = figH * 0.165 * (1 + speakPulse);
+      const faceGrad = ctx.createRadialGradient(cx, faceY, 4, cx, faceY, faceR);
+      faceGrad.addColorStop(0, `rgba(255, 225, 110, ${0.95 * ease})`);
+      faceGrad.addColorStop(0.32, `rgba(255, 145, 0, ${0.88 * ease})`);
+      faceGrad.addColorStop(0.68, `rgba(255, 95, 0, ${0.28 * ease})`);
+      faceGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = faceGrad;
+      ctx.beginPath();
+      ctx.ellipse(cx, faceY, faceR * 0.92, faceR * 0.68, 0, 0, Math.PI * 2);
+      ctx.fill();
 
-      // Pulse amber face core & blue chest core
-      const basePulse =
-        mode === 'speaking' ? 1 + Math.sin(elapsed * 9.8) * 0.20 :
-        mode === 'thinking' ? 1 + Math.sin(elapsed * 5.2) * 0.14 :
-        1 + Math.sin(elapsed * 2.1) * 0.06;
-      const vPulse = basePulse + voiceLevel * 0.55;
-      faceCoreSprite.scale.set(1.52 * vPulse, 1.18 * vPulse, 1);
-      faceCoreMat.opacity = Math.max(0, (ease - 0.25) / 0.75) * Math.min(1.0, 0.88 + voiceLevel * 0.3);
+      // 3. Draw crisp horizontal glowing contour lines across head, neck, and shoulders
+      const totalLines = 58;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < totalLines; i++) {
+        const t = i / (totalLines - 1);
+        if (t > ease * 1.05) continue;
+        const hw = getHalfWidth(t);
+        if (hw < 0.005) continue;
 
-      const cPulse = 1 + Math.sin(elapsed * 2.4 + 0.8) * 0.09 + voiceLevel * 0.22;
-      chestCoreSprite.scale.set(1.62 * cPulse, 1.62 * cPulse, 1);
-      chestCoreMat.opacity = Math.max(0, (ease - 0.2) / 0.8) * 0.96;
+        const yBase = topY + figH * t;
+        const xSpan = hw * figH;
+        const segs = 38;
 
-      // Golden neural lightning veins
-      lightningLines.forEach((item, idx) => {
-        const lp = item.line.geometry.attributes.position;
-        const spd = (mode === 'thinking' ? 14 : mode === 'speaking' ? 10 : 5) + voiceLevel * 12;
-        for (let j = 1; j < item.basePts.length; j++) {
-          const b = item.basePts[j];
-          const jit = Math.sin(elapsed * spd + idx * 2.1 + j * 1.6) * (0.018 + voiceLevel * 0.025);
-          lp.setXYZ(j, b.x + jit, b.y, b.z + jit * 0.3);
+        ctx.beginPath();
+        for (let s = 0; s <= segs; s++) {
+          const u = (s / segs) * 2 - 1; // -1..1
+          const x = cx + u * xSpan;
+
+          // Subtle curve downward at shoulders/chest and slight wave across face
+          let yOff = 0;
+          if (t < 0.45) {
+            yOff = -Math.cos(u * Math.PI * 0.5) * figH * 0.012;
+          } else if (t > 0.62) {
+            const chestFactor = (t - 0.62) / 0.38;
+            yOff = Math.pow(Math.abs(u), 1.6) * figH * 0.075 * chestFactor;
+          }
+
+          // Speaking ripple across the face core
+          const distFace = Math.hypot((x - cx) / (figH * 0.14), (yBase - faceY) / (figH * 0.11));
+          if (distFace < 1) {
+            const amp = (mode === 'speaking' ? 3.5 : 1.0) + voiceLevel * 6.5;
+            yOff += Math.sin(elapsed * 6.5 + i * 0.6 + u * 4) * amp * (1 - distFace);
+          }
+
+          if (s === 0) ctx.moveTo(x, yBase + yOff);
+          else ctx.lineTo(x, yBase + yOff);
         }
-        lp.needsUpdate = true;
-        item.line.material.opacity = Math.max(0, (ease - 0.32) / 0.68) * Math.min(1, 0.75 + Math.random() * 0.25 + voiceLevel * 0.3);
+
+        // Line gradient: bright cyan edges, glowing amber across the face center
+        const lineGrad = ctx.createLinearGradient(cx - xSpan, yBase, cx + xSpan, yBase);
+        const faceMix = Math.max(0, 1 - Math.abs(t - 0.275) / 0.13);
+        if (faceMix > 0.05) {
+          lineGrad.addColorStop(0, `rgba(60, 220, 255, ${0.88 * ease})`);
+          lineGrad.addColorStop(0.24, `rgba(0, 175, 255, ${0.55 * ease})`);
+          lineGrad.addColorStop(0.5, `rgba(255, ${Math.round(160 + faceMix * 55)}, ${Math.round(40 - faceMix * 20)}, ${(0.6 + faceMix * 0.4) * ease})`);
+          lineGrad.addColorStop(0.76, `rgba(0, 175, 255, ${0.55 * ease})`);
+          lineGrad.addColorStop(1, `rgba(60, 220, 255, ${0.88 * ease})`);
+        } else {
+          lineGrad.addColorStop(0, `rgba(70, 225, 255, ${0.85 * ease})`);
+          lineGrad.addColorStop(0.22, `rgba(0, 165, 255, ${0.42 * ease})`);
+          lineGrad.addColorStop(0.5, `rgba(0, 150, 255, ${0.28 * ease})`);
+          lineGrad.addColorStop(0.78, `rgba(0, 165, 255, ${0.42 * ease})`);
+          lineGrad.addColorStop(1, `rgba(70, 225, 255, ${0.85 * ease})`);
+        }
+
+        ctx.strokeStyle = lineGrad;
+        ctx.lineWidth = t > 0.62 ? 1.1 : 1.25;
+        ctx.stroke();
+      }
+
+      // 4. Outer glowing cyan silhouette rim
+      ctx.save();
+      ctx.shadowColor = '#00c8ff';
+      ctx.shadowBlur = 18;
+      ctx.strokeStyle = `rgba(95, 232, 255, ${0.72 * ease})`;
+      ctx.lineWidth = 2.0;
+      [-1, 1].forEach(side => {
+        ctx.beginPath();
+        for (let i = 0; i <= 70; i++) {
+          const t = (i / 70) * ease;
+          const x = cx + side * getHalfWidth(t) * figH;
+          const y = topY + t * figH;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      });
+      ctx.restore();
+
+      // 5. Golden branching neural lightning veins from chest core into neck
+      ctx.save();
+      ctx.shadowColor = '#ffaa00';
+      ctx.shadowBlur = 14;
+      veinPaths.forEach((pts, idx) => {
+        ctx.beginPath();
+        pts.forEach((p, j) => {
+          const jit = j === 0 ? 0 : Math.sin(elapsed * (6 + voiceLevel * 14) + idx * 2.1 + j * 1.9) * (0.004 + voiceLevel * 0.006);
+          const x = cx + (p[0] + jit) * figH;
+          const y = topY + p[1] * figH;
+          if (j === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.strokeStyle = `rgba(255, 195, 75, ${(0.72 + Math.random() * 0.25) * ease})`;
+        ctx.lineWidth = idx < 3 ? 1.8 : 1.1;
+        ctx.stroke();
+      });
+      ctx.restore();
+
+      // 6. Dissipating cyan mist particles along edges
+      ctx.fillStyle = '#5ee7ff';
+      mistParticles.forEach(p => {
+        if (p.t > ease * 1.04) return;
+        const drift = Math.sin(elapsed * p.speed + p.phase) * 3.2;
+        const x = cx + p.nx * figH + drift;
+        const y = topY + p.t * figH + Math.cos(elapsed * p.speed + p.phase) * 2.0;
+        ctx.globalAlpha = p.alpha * ease;
+        ctx.beginPath();
+        ctx.arc(x, y, p.size, 0, Math.PI * 2);
+        ctx.fill();
       });
 
-      renderer.render(scene, camera);
+      // Rising crown particles
+      topParticles.forEach(p => {
+        const x = cx + p.nx * figH + Math.sin(elapsed * 0.9 + p.phase) * 4;
+        const y = topY + p.t * figH + Math.cos(elapsed * 0.7 + p.phase) * 3;
+        ctx.globalAlpha = p.alpha * ease;
+        ctx.beginPath();
+        ctx.arc(x, y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.globalAlpha = 1;
     }
 
-    animate();
-
-    window.addEventListener('resize', () => {
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
-    });
+    requestAnimationFrame(draw);
   </script>
 </body>
 </html>
