@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>A.P.E.X. Intelligence — Humanoid AI Interface</title>
+  <title>A.P.E.X. Intelligence — Humanoid View</title>
   <style>
     * {
       margin: 0;
@@ -12,8 +12,8 @@
     }
 
     body {
-      background: radial-gradient(circle at 50% 52%, #0a1422 0%, #050a12 60%, #020408 100%);
-      color: #5ee7ff;
+      background: radial-gradient(circle at 50% 48%, #071324 0%, #030812 58%, #010307 100%);
+      color: #66d9ff;
       font-family: 'Courier New', Courier, monospace;
       overflow: hidden;
       height: 100vh;
@@ -28,44 +28,103 @@
       z-index: 1;
     }
 
-    /* Minimalist floating status readout matching the photo (upper-right of head) */
+    /* Hidden video element for webcam tracking */
+    #cam-video {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      width: 96px;
+      height: 72px;
+      object-fit: cover;
+      border: 1px solid rgba(0, 212, 255, 0.45);
+      border-radius: 6px;
+      z-index: 12;
+      opacity: 0;
+      pointer-events: none;
+      transform: scaleX(-1);
+      transition: opacity 0.3s ease;
+    }
+
+    #cam-video.visible {
+      opacity: 0.78;
+    }
+
+    /* Upper-right minimal status readout */
     .hud-status {
       position: fixed;
-      right: 12vw;
-      top: 31%;
+      right: 8vw;
+      top: 24%;
       z-index: 5;
       pointer-events: none;
+      text-align: left;
+    }
+
+    .hud-status-line {
       font-size: clamp(9px, 1.8vw, 11px);
       letter-spacing: 2px;
-      color: #66d9ff;
+      color: #7ee8ff;
       text-shadow: 0 0 8px rgba(0, 212, 255, 0.9), 0 0 18px rgba(0, 140, 255, 0.5);
       white-space: nowrap;
     }
 
-    /* Minimal bottom controls */
+    .hud-status-sub {
+      font-size: 9px;
+      letter-spacing: 1.5px;
+      color: rgba(126, 232, 255, 0.6);
+      margin-top: 4px;
+    }
+
+    /* Voice level bar */
+    .mic-meter-wrap {
+      margin-top: 8px;
+      width: 96px;
+      height: 4px;
+      background: rgba(0, 212, 255, 0.14);
+      border-radius: 3px;
+      overflow: hidden;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+
+    .mic-meter-wrap.active {
+      opacity: 1;
+    }
+
+    .mic-meter-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #ffae00, #ff6a00);
+      box-shadow: 0 0 8px rgba(255, 140, 0, 0.85);
+      transition: width 0.05s linear;
+    }
+
+    /* Bottom compact controls */
     .hud-controls {
       position: fixed;
-      bottom: 20px;
+      bottom: 18px;
       left: 50%;
       transform: translateX(-50%);
       z-index: 10;
       display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
       gap: 6px;
       padding: 6px 8px;
-      border: 1px solid rgba(0, 195, 255, 0.18);
-      background: rgba(4, 10, 18, 0.55);
+      border: 1px solid rgba(0, 195, 255, 0.22);
+      background: rgba(3, 9, 18, 0.68);
       backdrop-filter: blur(8px);
       border-radius: 6px;
+      max-width: 96vw;
     }
 
     .hud-btn {
       background: transparent;
-      border: 1px solid rgba(0, 195, 255, 0.25);
-      color: rgba(140, 234, 255, 0.8);
+      border: 1px solid rgba(0, 195, 255, 0.28);
+      color: rgba(140, 234, 255, 0.88);
       font-family: 'Courier New', Courier, monospace;
       font-size: 9px;
-      letter-spacing: 1.5px;
-      padding: 6px 10px;
+      letter-spacing: 1.2px;
+      padding: 6px 9px;
       cursor: pointer;
       border-radius: 4px;
       transition: all 0.2s ease;
@@ -75,36 +134,59 @@
 
     .hud-btn:hover {
       border-color: #00d4ff;
-      color: #ffffff;
+      color: #fff;
     }
 
     .hud-btn.active {
-      background: rgba(0, 195, 255, 0.18);
+      background: rgba(0, 195, 255, 0.22);
       border-color: #00e5ff;
-      color: #ffffff;
+      color: #fff;
       box-shadow: 0 0 10px rgba(0, 212, 255, 0.45);
     }
 
     .hud-btn.amber {
-      border-color: rgba(255, 160, 0, 0.4);
+      border-color: rgba(255, 165, 0, 0.45);
       color: #ffd080;
+    }
+
+    .hud-btn.amber.active {
+      background: rgba(255, 145, 0, 0.26);
+      border-color: #ffaa00;
+      color: #fff;
+      box-shadow: 0 0 12px rgba(255, 145, 0, 0.55);
     }
   </style>
 </head>
 <body>
   <div id="canvas-container"></div>
-  <div class="hud-status" id="status-text">ASSEMBLING... 0%</div>
+  <video id="cam-video" playsinline muted autoplay></video>
+
+  <div class="hud-status">
+    <div class="hud-status-line" id="status-text">ASSEMBLING... 0%</div>
+    <div class="hud-status-sub" id="status-sub">HUMANOID VIEW</div>
+    <div class="mic-meter-wrap" id="mic-meter-wrap">
+      <div class="mic-meter-bar" id="mic-meter-bar"></div>
+    </div>
+  </div>
 
   <div class="hud-controls">
     <button class="hud-btn active" data-mode="idle">Idle</button>
     <button class="hud-btn" data-mode="thinking">Thinking</button>
     <button class="hud-btn" data-mode="speaking">Speaking</button>
+    <button class="hud-btn" id="btn-cam">Cam Track</button>
+    <button class="hud-btn amber" id="btn-mic">Mic Glow</button>
     <button class="hud-btn amber" id="btn-reassemble">Replay</button>
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script>
     const statusText = document.getElementById('status-text');
+    const statusSub = document.getElementById('status-sub');
+    const camVideo = document.getElementById('cam-video');
+    const btnCam = document.getElementById('btn-cam');
+    const btnMic = document.getElementById('btn-mic');
+    const micMeterWrap = document.getElementById('mic-meter-wrap');
+    const micMeterBar = document.getElementById('mic-meter-bar');
 
     if (typeof THREE === 'undefined') {
       statusText.textContent = 'WEBGL LOAD ERROR';
@@ -115,40 +197,56 @@
     const scene = new THREE.Scene();
 
     const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 100);
-    let camRadius = window.innerWidth < 600 ? 6.6 : 5.4;
+    let camRadius = window.innerWidth < 650 ? 7.2 : 5.7;
     let camTheta = 0;
-    let camPhi = 0.04;
+    let camPhi = 0.03;
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     container.appendChild(renderer.domElement);
 
-    const rootGroup = new THREE.Group();
-    scene.add(rootGroup);
+    const worldGroup = new THREE.Group();
+    scene.add(worldGroup);
 
-    // Built-in Mouse & Touch Orbit Controls
+    const bustGroup = new THREE.Group();
+    worldGroup.add(bustGroup);
+
+    // Smooth look-at target (tracks mouse/touch OR webcam motion)
+    let targetLookX = 0;
+    let targetLookY = 0;
+    let currentLookX = 0;
+    let currentLookY = 0;
+
+    // Built-in Mouse/Touch Drag Rotate + Pinch/Scroll Zoom
     let isDragging = false, prevX = 0, prevY = 0;
     let pinchStartDist = 0, pinchStartRadius = camRadius;
 
     function updateCamera() {
-      camPhi = Math.max(-0.65, Math.min(0.65, camPhi));
-      camRadius = Math.max(3.2, Math.min(10.0, camRadius));
+      camPhi = Math.max(-0.55, Math.min(0.55, camPhi));
+      camRadius = Math.max(3.4, Math.min(10.5, camRadius));
       camera.position.x = camRadius * Math.sin(camTheta) * Math.cos(camPhi);
-      camera.position.y = 0.12 + camRadius * Math.sin(camPhi);
+      camera.position.y = 0.1 + camRadius * Math.sin(camPhi);
       camera.position.z = camRadius * Math.cos(camTheta) * Math.cos(camPhi);
-      camera.lookAt(0, 0.08, 0);
+      camera.lookAt(0, 0.05, 0);
     }
     updateCamera();
 
     renderer.domElement.addEventListener('pointerdown', (e) => {
-      isDragging = true; prevX = e.clientX; prevY = e.clientY;
+      isDragging = true;
+      prevX = e.clientX;
+      prevY = e.clientY;
     });
     window.addEventListener('pointermove', (e) => {
+      if (!camActive) {
+        targetLookX = ((e.clientX / window.innerWidth) - 0.5) * 0.48;
+        targetLookY = ((e.clientY / window.innerHeight) - 0.5) * 0.24;
+      }
       if (!isDragging) return;
-      camTheta -= (e.clientX - prevX) * 0.007;
-      camPhi += (e.clientY - prevY) * 0.005;
-      prevX = e.clientX; prevY = e.clientY;
+      camTheta -= (e.clientX - prevX) * 0.006;
+      camPhi += (e.clientY - prevY) * 0.004;
+      prevX = e.clientX;
+      prevY = e.clientY;
       updateCamera();
     });
     window.addEventListener('pointerup', () => { isDragging = false; });
@@ -180,7 +278,152 @@
       }
     }, { passive: true });
 
-    // Glow textures
+    // -----------------------------------------
+    // WEBCAM MOTION / HAND TRACKING (Zero external deps, iOS Safari compatible)
+    // -----------------------------------------
+    let camActive = false;
+    let camStream = null;
+    const trackW = 64;
+    const trackH = 48;
+    const trackCanvas = document.createElement('canvas');
+    trackCanvas.width = trackW;
+    trackCanvas.height = trackH;
+    const trackCtx = trackCanvas.getContext('2d', { willReadFrequently: true });
+    let prevFrameData = null;
+
+    btnCam.addEventListener('click', async () => {
+      if (camActive) {
+        camActive = false;
+        btnCam.classList.remove('active');
+        camVideo.classList.remove('visible');
+        if (camStream) {
+          camStream.getTracks().forEach(t => t.stop());
+          camStream = null;
+        }
+        prevFrameData = null;
+        statusSub.textContent = 'CAM TRACK: OFF';
+        return;
+      }
+
+      try {
+        camStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 } },
+          audio: false
+        });
+        camVideo.srcObject = camStream;
+        await camVideo.play();
+        camActive = true;
+        btnCam.classList.add('active');
+        camVideo.classList.add('visible');
+        statusSub.textContent = 'CAM TRACK: ACTIVE';
+      } catch (err) {
+        statusSub.textContent = 'CAM DENIED / HTTPS';
+      }
+    });
+
+    function sampleWebcamTracking() {
+      if (!camActive || camVideo.readyState < 2) return;
+      trackCtx.save();
+      trackCtx.scale(-1, 1);
+      trackCtx.drawImage(camVideo, -trackW, 0, trackW, trackH);
+      trackCtx.restore();
+
+      const frame = trackCtx.getImageData(0, 0, trackW, trackH).data;
+      if (prevFrameData) {
+        let sumX = 0, sumY = 0, count = 0;
+        for (let y = 0; y < trackH; y++) {
+          for (let x = 0; x < trackW; x++) {
+            const idx = (y * trackW + x) * 4;
+            const diff =
+              Math.abs(frame[idx] - prevFrameData[idx]) +
+              Math.abs(frame[idx + 1] - prevFrameData[idx + 1]) +
+              Math.abs(frame[idx + 2] - prevFrameData[idx + 2]);
+            if (diff > 55) {
+              sumX += x;
+              sumY += y;
+              count++;
+            }
+          }
+        }
+        if (count > 12) {
+          const cx = sumX / count / trackW; // 0..1
+          const cy = sumY / count / trackH; // 0..1
+          targetLookX = (cx - 0.5) * 0.95;
+          targetLookY = (cy - 0.5) * 0.45;
+        }
+      }
+      prevFrameData = new Uint8ClampedArray(frame);
+    }
+
+    // -----------------------------------------
+    // MICROPHONE VOICE GLOW (Web Audio API)
+    // -----------------------------------------
+    let micActive = false;
+    let micStream = null;
+    let audioCtx = null;
+    let analyser = null;
+    let freqData = null;
+    let voiceLevel = 0; // smoothed 0..1
+
+    btnMic.addEventListener('click', async () => {
+      if (micActive) {
+        micActive = false;
+        btnMic.classList.remove('active');
+        micMeterWrap.classList.remove('active');
+        if (micStream) {
+          micStream.getTracks().forEach(t => t.stop());
+          micStream = null;
+        }
+        if (audioCtx) {
+          audioCtx.close();
+          audioCtx = null;
+        }
+        voiceLevel = 0;
+        micMeterBar.style.width = '0%';
+        statusSub.textContent = 'MIC GLOW: OFF';
+        return;
+      }
+
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContextClass();
+        const source = audioCtx.createMediaStreamSource(micStream);
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.72;
+        source.connect(analyser);
+        freqData = new Uint8Array(analyser.frequencyBinCount);
+
+        micActive = true;
+        btnMic.classList.add('active');
+        micMeterWrap.classList.add('active');
+        statusSub.textContent = 'MIC GLOW: LISTENING';
+      } catch (err) {
+        statusSub.textContent = 'MIC DENIED / HTTPS';
+      }
+    });
+
+    function sampleMicLevel() {
+      if (!micActive || !analyser) {
+        voiceLevel *= 0.85;
+        return;
+      }
+      analyser.getByteFrequencyData(freqData);
+      let sum = 0;
+      const bins = 40; // focus on vocal frequencies
+      for (let i = 2; i < bins; i++) {
+        sum += freqData[i];
+      }
+      const avg = sum / (bins - 2) / 255;
+      const target = Math.min(1, Math.max(0, (avg - 0.04) * 2.8));
+      voiceLevel += (target - voiceLevel) * 0.25;
+      micMeterBar.style.width = Math.round(voiceLevel * 100) + '%';
+    }
+
+    // -----------------------------------------
+    // THREE.JS SCENE ELEMENTS
+    // -----------------------------------------
     function createGlowTexture(c0, c1, c2) {
       const s = 128, c = document.createElement('canvas');
       c.width = s; c.height = s;
@@ -194,22 +437,86 @@
       return new THREE.CanvasTexture(c);
     }
 
-    const blueGlowTex = createGlowTexture(
-      'rgba(220, 248, 255, 1)',
-      'rgba(0, 165, 255, 0.5)',
-      'rgba(0, 70, 180, 0)'
-    );
-    const amberGlowTex = createGlowTexture(
-      'rgba(255, 242, 180, 1)',
-      'rgba(255, 130, 0, 0.58)',
-      'rgba(255, 50, 0, 0)'
-    );
+    const blueGlowTex = createGlowTexture('rgba(220,248,255,1)', 'rgba(0,170,255,0.5)', 'rgba(0,60,170,0)');
+    const amberGlowTex = createGlowTexture('rgba(255,245,190,1)', 'rgba(255,135,0,0.55)', 'rgba(255,50,0,0)');
 
-    // Sculpted humanoid bust profile matching the reference photo proportions
+    // 1. Concentric HUD Radar Rings behind the head
+    const hudRingsGroup = new THREE.Group();
+    hudRingsGroup.position.set(0, 0.96, -0.85);
+    worldGroup.add(hudRingsGroup);
+
+    const ringSpecs = [
+      { r: 1.05, op: 0.28, color: 0x38cfff },
+      { r: 1.28, op: 0.16, color: 0x2299ee },
+      { r: 1.56, op: 0.22, color: 0x38cfff },
+      { r: 1.88, op: 0.11, color: 0x2288dd }
+    ];
+    const hudRings = ringSpecs.map((spec, idx) => {
+      const pts = [];
+      const segs = 96;
+      const arcLen = idx % 2 === 0 ? Math.PI * 2 : Math.PI * 1.35;
+      for (let i = 0; i <= segs; i++) {
+        const a = (i / segs) * arcLen;
+        pts.push(new THREE.Vector3(Math.cos(a) * spec.r, Math.sin(a) * spec.r, 0));
+      }
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      const mat = new THREE.LineBasicMaterial({
+        color: spec.color,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending
+      });
+      const line = new THREE.Line(geo, mat);
+      hudRingsGroup.add(line);
+      return { line, targetOp: spec.op, speed: (idx % 2 === 0 ? 1 : -1) * (0.12 + idx * 0.04) };
+    });
+
+    // 2. Flowing Side Energy Wave Mountains
+    const waveGroup = new THREE.Group();
+    waveGroup.position.set(0, -0.35, -1.25);
+    worldGroup.add(waveGroup);
+
+    const waveLines = [];
+    const numWaveRows = 16;
+    const waveSegs = 68;
+    const waveWidth = 10.5;
+
+    for (let r = 0; r < numWaveRows; r++) {
+      const rowNorm = r / (numWaveRows - 1);
+      const z = -rowNorm * 1.8;
+      const yBase = -0.95 + rowNorm * 1.15;
+      const pts = [];
+      const cols = [];
+
+      for (let i = 0; i <= waveSegs; i++) {
+        const x = ((i / waveSegs) - 0.5) * waveWidth;
+        pts.push(x, yBase, z);
+        const isGold = r % 3 === 1 && Math.abs(x) > 1.2;
+        if (isGold) {
+          cols.push(1.0, 0.72, 0.2);
+        } else {
+          cols.push(0.08, 0.68, 1.0);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+      const mat = new THREE.LineBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending
+      });
+      const line = new THREE.Line(geo, mat);
+      waveGroup.add(line);
+      waveLines.push({ line, yBase, rowNorm });
+    }
+
+    // 3. Sculpted Humanoid Bust
     function getBustProfile(y) {
       if (y > 0.28) {
-        // Head: smooth oval cranium, tapered jawline
-        const t = (y - 0.28) / 1.72; // 0 = chin, 1 = crown
+        const t = (y - 0.28) / 1.72;
         if (t > 1) return { rx: 0, rz: 0 };
         let rx, rz;
         if (t < 0.36) {
@@ -224,42 +531,36 @@
         }
         return { rx, rz };
       } else if (y > -0.46) {
-        // Neck
         const t = (y + 0.46) / 0.74;
         const flare = Math.pow(1 - t, 1.8) * 0.16;
         return { rx: 0.37 + flare, rz: 0.34 + flare * 0.65 };
       } else {
-        // Shoulders curving downward and outward smoothly
         const t = (-0.46 - y) / 1.5;
         const ease = Math.pow(Math.min(1, t), 0.55);
-        return {
-          rx: 0.53 + ease * 1.68,
-          rz: 0.44 + ease * 0.38 - t * 0.1
-        };
+        return { rx: 0.53 + ease * 1.62, rz: 0.44 + ease * 0.36 - t * 0.1 };
       }
     }
 
-    // 1. Horizontal glowing contour lines + vertex particles
     const contourLinesGroup = new THREE.Group();
-    rootGroup.add(contourLinesGroup);
+    bustGroup.add(contourLinesGroup);
 
     const targetPositions = [];
     const startPositions = [];
     const colors = [];
     const phases = [];
     const isFaceZone = [];
+    const lineMeshes = [];
 
     const numRings = 54;
     const yMin = -1.92;
     const yMax = 1.98;
-    const lineMeshes = [];
 
     for (let r = 0; r < numRings; r++) {
       const y = yMin + (r / (numRings - 1)) * (yMax - yMin);
       const { rx, rz } = getBustProfile(y);
       if (rx < 0.03) continue;
 
-      const segs = Math.max(48, Math.floor((rx + rz) * 90));
+      const segs = Math.max(46, Math.floor((rx + rz) * 86));
       const ringLinePts = [];
       const ringLineCols = [];
 
@@ -268,7 +569,6 @@
         let x = Math.cos(angle) * rx;
         let z = Math.sin(angle) * rz;
 
-        // Subtle face bridge & chest curve
         if (y > 0.58 && y < 1.7 && z > 0.1) {
           const f = Math.pow(Math.max(0, Math.sin(angle)), 5);
           z += f * Math.exp(-Math.pow((y - 1.05) / 0.28, 2)) * 0.09;
@@ -277,7 +577,6 @@
           z += Math.max(0, Math.sin(angle)) * 0.06;
         }
 
-        // Color: warm orange/amber glow across the center of the face
         const faceDist = Math.hypot(x * 1.15, (y - 1.06) * 1.35);
         const onFront = z > 0.12;
         let cr, cg, cb, faceBlend = 0;
@@ -288,7 +587,6 @@
           cg = THREE.MathUtils.lerp(0.72, 0.62, faceBlend);
           cb = THREE.MathUtils.lerp(1.0, 0.08, faceBlend);
         } else {
-          // Bright electric blue silhouette edges
           const rim = Math.abs(Math.cos(angle)) * 0.45 + 0.55;
           cr = 0.04 * rim;
           cg = 0.68 * rim;
@@ -300,13 +598,12 @@
 
         if (i < segs) {
           targetPositions.push(x, y, z);
-          const spread = 2.5 + Math.random() * 4.5;
-          const th = Math.random() * Math.PI * 2;
-          const ph = Math.acos(2 * Math.random() - 1);
+          const swirlAngle = (y - yMin) * 2.4 + angle * 0.5;
+          const swirlRad = 1.8 + Math.random() * 2.6;
           startPositions.push(
-            x + Math.sin(ph) * Math.cos(th) * spread,
-            y + Math.sin(ph) * Math.sin(th) * spread,
-            z + Math.cos(ph) * spread
+            Math.cos(swirlAngle) * swirlRad,
+            (y * 0.5) + (Math.random() - 0.5) * 1.4,
+            Math.sin(swirlAngle) * swirlRad * 0.6
           );
           colors.push(cr, cg, cb);
           phases.push(Math.random() * Math.PI * 2);
@@ -314,14 +611,13 @@
         }
       }
 
-      // Draw crisp glowing horizontal wireframe ring
       const lGeo = new THREE.BufferGeometry();
       lGeo.setAttribute('position', new THREE.Float32BufferAttribute(ringLinePts, 3));
       lGeo.setAttribute('color', new THREE.Float32BufferAttribute(ringLineCols, 3));
       const lMat = new THREE.LineBasicMaterial({
         vertexColors: true,
         transparent: true,
-        opacity: 0.0,
+        opacity: 0,
         blending: THREE.AdditiveBlending
       });
       const line = new THREE.Line(lGeo, lMat);
@@ -329,21 +625,21 @@
       lineMeshes.push(line);
     }
 
-    // 2. Soft misty blue aura particles dissipating around head & shoulders
-    const auraCount = 2200;
+    // Aura particles
+    const auraCount = 1900;
     for (let i = 0; i < auraCount; i++) {
-      const y = yMin + Math.random() * (yMax - yMin + 0.45);
+      const y = yMin + Math.random() * (yMax - yMin + 0.42);
       const { rx, rz } = getBustProfile(Math.min(yMax - 0.05, Math.max(yMin, y)));
       const angle = Math.random() * Math.PI * 2;
-      const offset = 0.04 + Math.pow(Math.random(), 1.6) * 0.58;
+      const offset = 0.04 + Math.pow(Math.random(), 1.6) * 0.56;
       const x = Math.cos(angle) * (rx + offset);
       const z = Math.sin(angle) * (rz + offset);
 
       targetPositions.push(x, y, z);
       startPositions.push(
-        x * (2.6 + Math.random() * 2.2),
-        y + (Math.random() - 0.5) * 5.0,
-        z * (2.6 + Math.random() * 2.2)
+        x * (2.2 + Math.random() * 2.2),
+        y + (Math.random() - 0.5) * 4.2,
+        z * (2.2 + Math.random() * 2.2)
       );
       colors.push(0.06, 0.65, 1.0);
       phases.push(Math.random() * Math.PI * 2);
@@ -357,45 +653,46 @@
     particleGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
 
     const particleMat = new THREE.PointsMaterial({
-      size: 0.042,
+      size: 0.041,
       vertexColors: true,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.92,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       map: blueGlowTex
     });
     const bustPoints = new THREE.Points(particleGeo, particleMat);
-    rootGroup.add(bustPoints);
+    bustGroup.add(bustPoints);
 
-    // 3. Soft glowing core sprites (amber face center + electric-blue chest core)
+    // Facial Amber Core
     const faceCoreMat = new THREE.SpriteMaterial({
       map: amberGlowTex,
       color: 0xff8c00,
       transparent: true,
-      opacity: 0.0,
+      opacity: 0,
       blending: THREE.AdditiveBlending,
       depthWrite: false
     });
     const faceCoreSprite = new THREE.Sprite(faceCoreMat);
     faceCoreSprite.position.set(0, 1.06, 0.62);
     faceCoreSprite.scale.set(1.5, 1.18, 1);
-    rootGroup.add(faceCoreSprite);
+    bustGroup.add(faceCoreSprite);
 
+    // Chest Electric-Blue Core
     const chestCoreMat = new THREE.SpriteMaterial({
       map: blueGlowTex,
       color: 0x33d6ff,
       transparent: true,
-      opacity: 0.0,
+      opacity: 0,
       blending: THREE.AdditiveBlending,
       depthWrite: false
     });
     const chestCoreSprite = new THREE.Sprite(chestCoreMat);
     chestCoreSprite.position.set(0, -1.48, 0.56);
     chestCoreSprite.scale.set(1.55, 1.55, 1);
-    rootGroup.add(chestCoreSprite);
+    bustGroup.add(chestCoreSprite);
 
-    // 4. Delicate branching golden lightning veins rising from chest core into neck
+    // Golden Neural Lightning Veins
     const lightningBranches = [
       [[0, -1.48, 0.56], [-0.03, -1.2, 0.52], [0.02, -0.92, 0.48], [-0.05, -0.62, 0.44], [0.0, -0.25, 0.40]],
       [[0, -1.48, 0.56], [0.06, -1.18, 0.51], [0.16, -0.88, 0.47], [0.26, -0.62, 0.42], [0.22, -0.35, 0.39]],
@@ -412,15 +709,15 @@
       const mat = new THREE.LineBasicMaterial({
         color: idx < 5 ? 0xffc04d : 0xffaa22,
         transparent: true,
-        opacity: 0.0,
+        opacity: 0,
         blending: THREE.AdditiveBlending
       });
       const line = new THREE.Line(geo, mat);
-      rootGroup.add(line);
+      bustGroup.add(line);
       return { line, basePts: vecs };
     });
 
-    // Controls & Modes
+    // Mode Controls
     let mode = 'idle';
     let assemblyProgress = 0;
     let isAssembling = true;
@@ -432,7 +729,7 @@
         btn.classList.add('active');
         mode = btn.dataset.mode;
         if (!isAssembling) {
-          statusText.textContent = mode === 'idle' ? 'ASSEMBLING... 100%' : mode.toUpperCase() + '... ONLINE';
+          statusText.textContent = mode === 'idle' ? 'CORE: ONLINE' : mode.toUpperCase() + ' // ACTIVE';
         }
       });
     });
@@ -440,23 +737,32 @@
     document.getElementById('btn-reassemble').addEventListener('click', () => {
       assemblyProgress = 0;
       isAssembling = true;
+      statusSub.textContent = 'REINITIALIZING';
     });
 
     const clock = new THREE.Clock();
     function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
 
+    let frameCounter = 0;
+
     function animate() {
       requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.05);
       const elapsed = clock.getElapsedTime();
+      frameCounter++;
+
+      // Sample webcam every 2nd frame for smooth iOS performance
+      if (frameCounter % 2 === 0) sampleWebcamTracking();
+      sampleMicLevel();
 
       if (isAssembling) {
-        assemblyProgress = Math.min(1, assemblyProgress + dt / 3.2);
+        assemblyProgress = Math.min(1, assemblyProgress + dt / 3.4);
         const pct = Math.floor(assemblyProgress * 100);
         statusText.textContent = 'ASSEMBLING... ' + pct + '%';
         if (assemblyProgress >= 1) {
           isAssembling = false;
-          statusText.textContent = mode === 'idle' ? 'ASSEMBLING... 100%' : mode.toUpperCase() + '... ONLINE';
+          statusText.textContent = mode === 'idle' ? 'CORE: ONLINE' : mode.toUpperCase() + ' // ACTIVE';
+          if (!camActive && !micActive) statusSub.textContent = 'HUMANOID VIEW';
         }
       }
 
@@ -464,8 +770,9 @@
       const posAttr = particleGeo.attributes.position;
       const arr = posAttr.array;
 
-      const waveSpeed = mode === 'thinking' ? 4.2 : mode === 'speaking' ? 7.2 : 1.5;
-      const waveAmp = mode === 'speaking' ? 0.05 : mode === 'thinking' ? 0.025 : 0.01;
+      const micBoost = voiceLevel * 1.4;
+      const waveSpeed = (mode === 'thinking' ? 4.4 : mode === 'speaking' ? 7.6 : 1.6) + micBoost * 4.5;
+      const waveAmp = (mode === 'speaking' ? 0.055 : mode === 'thinking' ? 0.028 : 0.012) + voiceLevel * 0.095;
 
       for (let i = 0; i < totalParticles; i++) {
         const i3 = i * 3;
@@ -483,37 +790,69 @@
       }
       posAttr.needsUpdate = true;
 
-      // Fade in horizontal contour lines as particles lock in
-      const lineAlpha = Math.max(0, (ease - 0.35) / 0.65) * 0.52;
+      // Contour lines
+      const lineAlpha = Math.max(0, (ease - 0.3) / 0.7) * (0.54 + voiceLevel * 0.2);
       lineMeshes.forEach(l => { l.material.opacity = lineAlpha; });
 
-      // Pulse cores
-      const pulse =
-        mode === 'speaking' ? 1 + Math.sin(elapsed * 9.5) * 0.2 :
-        mode === 'thinking' ? 1 + Math.sin(elapsed * 5.0) * 0.14 :
+      // Concentric HUD Rings
+      const ringReveal = Math.max(0, (ease - 0.45) / 0.55);
+      hudRings.forEach(r => {
+        r.line.material.opacity = (r.targetOp + voiceLevel * 0.12) * ringReveal;
+        r.line.rotation.z = elapsed * (r.speed + Math.sign(r.speed) * voiceLevel * 0.3);
+      });
+
+      // Flowing Side Energy Wave Mountains
+      const waveReveal = Math.max(0, (ease - 0.4) / 0.6);
+      const wSpeed = (mode === 'speaking' ? 2.8 : mode === 'thinking' ? 2.1 : 1.15) + voiceLevel * 2.5;
+      waveLines.forEach((wl, rIdx) => {
+        wl.line.material.opacity = (0.18 + wl.rowNorm * 0.28 + voiceLevel * 0.18) * waveReveal;
+        const wp = wl.line.geometry.attributes.position;
+        for (let i = 0; i <= waveSegs; i++) {
+          const x = wp.getX(i);
+          const centerMask = Math.min(1, Math.pow(Math.abs(x) / 1.8, 1.5));
+          const amp = 1 + voiceLevel * 1.15;
+          const h =
+            (Math.sin(x * 1.25 + elapsed * wSpeed + rIdx * 0.45) * 0.38 +
+             Math.cos(x * 2.1 - elapsed * wSpeed * 0.7 + rIdx * 0.3) * 0.22) * centerMask * amp;
+          wp.setY(i, wl.yBase + h);
+        }
+        wp.needsUpdate = true;
+      });
+
+      // Pulse amber face core strongly with live voice level
+      const basePulse =
+        mode === 'speaking' ? 1 + Math.sin(elapsed * 9.8) * 0.2 :
+        mode === 'thinking' ? 1 + Math.sin(elapsed * 5.2) * 0.14 :
         1 + Math.sin(elapsed * 2.1) * 0.07;
 
-      faceCoreSprite.scale.set(1.5 * pulse, 1.18 * pulse, 1);
-      faceCoreMat.opacity = Math.max(0, (ease - 0.25) / 0.75) * 0.88;
+      const voicePulse = basePulse + voiceLevel * 0.58;
+      faceCoreSprite.scale.set(1.5 * voicePulse, 1.18 * voicePulse, 1);
+      faceCoreMat.opacity = Math.max(0, (ease - 0.25) / 0.75) * Math.min(1, 0.85 + voiceLevel * 0.35);
 
-      const cPulse = 1 + Math.sin(elapsed * 2.4 + 0.8) * 0.09;
+      const cPulse = 1 + Math.sin(elapsed * 2.4 + 0.8) * 0.09 + voiceLevel * 0.25;
       chestCoreSprite.scale.set(1.55 * cPulse, 1.55 * cPulse, 1);
       chestCoreMat.opacity = Math.max(0, (ease - 0.2) / 0.8) * 0.96;
 
-      // Animate golden neural lightning veins
+      // Golden neural lightning veins
       lightningLines.forEach((item, idx) => {
         const lp = item.line.geometry.attributes.position;
-        const spd = mode === 'thinking' ? 14 : mode === 'speaking' ? 10 : 5;
+        const spd = (mode === 'thinking' ? 14 : mode === 'speaking' ? 10 : 5) + voiceLevel * 12;
         for (let j = 1; j < item.basePts.length; j++) {
           const b = item.basePts[j];
-          const jit = Math.sin(elapsed * spd + idx * 2.1 + j * 1.6) * 0.018;
+          const jit = Math.sin(elapsed * spd + idx * 2.1 + j * 1.6) * (0.018 + voiceLevel * 0.025);
           lp.setXYZ(j, b.x + jit, b.y, b.z + jit * 0.3);
         }
         lp.needsUpdate = true;
-        item.line.material.opacity = Math.max(0, (ease - 0.35) / 0.65) * (0.72 + Math.random() * 0.28);
+        item.line.material.opacity = Math.max(0, (ease - 0.32) / 0.68) * Math.min(1, 0.7 + Math.random() * 0.28 + voiceLevel * 0.3);
       });
 
-      rootGroup.position.y = Math.sin(elapsed * 0.75) * 0.035;
+      // Smooth head tracking (from mouse/touch or webcam)
+      currentLookX += (targetLookX - currentLookX) * 0.08;
+      currentLookY += (targetLookY - currentLookY) * 0.08;
+      bustGroup.rotation.y = currentLookX;
+      bustGroup.rotation.x = currentLookY * 0.5;
+      bustGroup.position.y = Math.sin(elapsed * 0.75) * 0.03;
+
       renderer.render(scene, camera);
     }
 
