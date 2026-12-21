@@ -12,7 +12,7 @@
     }
 
     body {
-      background: #040911;
+      background: radial-gradient(circle at 50% 48%, #071324 0%, #030812 58%, #010307 100%);
       color: #66d9ff;
       font-family: 'Courier New', Courier, monospace;
       overflow: hidden;
@@ -30,17 +30,29 @@
       display: block;
     }
 
-    /* Upper-right minimal status matching the photo */
+    /* Upper-right minimal status matching the video/photo */
     .hud-status {
       position: fixed;
-      right: 12vw;
-      top: 30%;
+      right: 10vw;
+      top: 26%;
       z-index: 5;
       pointer-events: none;
+      text-align: left;
+    }
+
+    .hud-status-line {
       font-size: clamp(9px, 1.8vw, 11px);
       letter-spacing: 2px;
       color: #7ee8ff;
       text-shadow: 0 0 8px rgba(0, 212, 255, 0.9), 0 0 18px rgba(0, 140, 255, 0.5);
+      white-space: nowrap;
+    }
+
+    .hud-status-sub {
+      font-size: 9px;
+      letter-spacing: 1.5px;
+      color: rgba(126, 232, 255, 0.6);
+      margin-top: 4px;
       white-space: nowrap;
     }
 
@@ -53,16 +65,16 @@
       display: flex;
       gap: 6px;
       padding: 6px 8px;
-      border: 1px solid rgba(0, 195, 255, 0.2);
-      background: rgba(3, 9, 18, 0.55);
+      border: 1px solid rgba(0, 195, 255, 0.22);
+      background: rgba(3, 9, 18, 0.62);
       backdrop-filter: blur(8px);
       border-radius: 6px;
     }
 
     .hud-btn {
       background: transparent;
-      border: 1px solid rgba(0, 195, 255, 0.26);
-      color: rgba(140, 234, 255, 0.85);
+      border: 1px solid rgba(0, 195, 255, 0.28);
+      color: rgba(140, 234, 255, 0.88);
       font-family: 'Courier New', Courier, monospace;
       font-size: 9px;
       letter-spacing: 1.3px;
@@ -74,7 +86,7 @@
     }
 
     .hud-btn.active {
-      background: rgba(0, 195, 255, 0.2);
+      background: rgba(0, 195, 255, 0.22);
       border-color: #00e5ff;
       color: #fff;
       box-shadow: 0 0 10px rgba(0, 212, 255, 0.45);
@@ -95,10 +107,15 @@
 </head>
 <body>
   <canvas id="canvas"></canvas>
-  <div class="hud-status" id="status-text">ASSEMBLING... 0%</div>
+
+  <div class="hud-status">
+    <div class="hud-status-line" id="status-text">ASSEMBLING... 0%</div>
+    <div class="hud-status-sub" id="status-sub">HUMANOID VIEW</div>
+  </div>
 
   <div class="hud-controls">
     <button class="hud-btn active" data-mode="idle">Idle</button>
+    <button class="hud-btn" data-mode="thinking">Thinking</button>
     <button class="hud-btn" data-mode="speaking">Speaking</button>
     <button class="hud-btn amber" id="btn-mic">Mic Glow</button>
     <button class="hud-btn amber" id="btn-replay">Replay</button>
@@ -108,6 +125,7 @@
     const canvas = document.getElementById('canvas');
     const ctx = canvas.getContext('2d');
     const statusText = document.getElementById('status-text');
+    const statusSub = document.getElementById('status-sub');
     const btnMic = document.getElementById('btn-mic');
 
     let W = 0, H = 0, dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -124,37 +142,38 @@
     resize();
 
     // Exact silhouette half-width function matching the reference photo
-    // t in [0, 1]: 0 = crown of head, 0.44 = chin, 0.62 = neck base, 1.0 = lower chest/shoulders
     function getHalfWidth(t) {
       if (t < 0 || t > 1) return 0;
       if (t < 0.16) {
-        // Smooth rounded cranium dome
         const u = t / 0.16;
         return 0.168 * Math.sqrt(Math.max(0, 1 - Math.pow(1 - u, 2)));
       } else if (t < 0.28) {
-        // Forehead to cheekbones
         const u = (t - 0.16) / 0.12;
         return 0.168 + Math.sin(u * Math.PI) * 0.006;
       } else if (t < 0.44) {
-        // Smooth tapered jawline to chin
         const u = (t - 0.28) / 0.16;
         return 0.168 - Math.pow(u, 1.35) * 0.072;
       } else if (t < 0.47) {
-        // Under chin transition into neck
         const u = (t - 0.44) / 0.03;
         return 0.096 - u * 0.008;
       } else if (t < 0.63) {
-        // Slender neck flaring smoothly into trapezius
         const u = (t - 0.47) / 0.16;
         return 0.088 + Math.pow(u, 2.1) * 0.095;
       } else {
-        // Broad sweeping shoulders curving down & outward
         const u = (t - 0.63) / 0.37;
         return 0.183 + Math.pow(u, 0.56) * 0.35;
       }
     }
 
-    // Generate soft aura/mist particles around the silhouette edge
+    // Concentric HUD radar rings behind the head
+    const radarRings = [
+      { rFactor: 0.23, op: 0.28, color: 'rgba(56, 207, 255,', full: true,  speed:  0.14 },
+      { rFactor: 0.28, op: 0.17, color: 'rgba(34, 153, 238,', full: false, speed: -0.18 },
+      { rFactor: 0.34, op: 0.22, color: 'rgba(56, 207, 255,', full: true,  speed:  0.11 },
+      { rFactor: 0.41, op: 0.12, color: 'rgba(34, 136, 221,', full: false, speed: -0.22 }
+    ];
+
+    // Mist particles around the silhouette edge
     const mistParticles = [];
     for (let i = 0; i < 650; i++) {
       const t = Math.random() * 0.99;
@@ -172,7 +191,7 @@
       });
     }
 
-    // Floating sparks rising above the head (matches the top of the photo)
+    // Floating sparks rising above the head
     const topParticles = [];
     for (let i = 0; i < 160; i++) {
       topParticles.push({
@@ -206,12 +225,20 @@
         document.querySelectorAll('.hud-btn[data-mode]').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         mode = btn.dataset.mode;
+        if (!isAssembling) {
+          statusText.textContent = mode === 'idle' ? 'CORE: ONLINE' : mode.toUpperCase() + ' // ACTIVE';
+          statusSub.textContent =
+            mode === 'idle' ? 'HUMANOID VIEW' :
+            mode === 'thinking' ? 'NEURAL FLUX: HIGH' :
+            'AUDIO MODULATION';
+        }
       });
     });
 
     document.getElementById('btn-replay').addEventListener('click', () => {
       progress = 0;
       isAssembling = true;
+      statusSub.textContent = 'REINITIALIZING';
     });
 
     btnMic.addEventListener('click', async () => {
@@ -221,6 +248,7 @@
         if (micStream) micStream.getTracks().forEach(t => t.stop());
         if (audioCtx) audioCtx.close();
         voiceLevel = 0;
+        statusSub.textContent = 'MIC GLOW: OFF';
         return;
       }
       try {
@@ -233,8 +261,9 @@
         freqData = new Uint8Array(analyser.frequencyBinCount);
         micActive = true;
         btnMic.classList.add('active');
+        statusSub.textContent = 'MIC GLOW: LISTENING';
       } catch (e) {
-        statusText.textContent = 'MIC DENIED';
+        statusSub.textContent = 'MIC DENIED / HTTPS';
       }
     });
 
@@ -260,21 +289,88 @@
       if (isAssembling) {
         progress = Math.min(1, progress + dt / 2.6);
         statusText.textContent = 'ASSEMBLING... ' + Math.floor(progress * 100) + '%';
-        if (progress >= 1) isAssembling = false;
+        if (progress >= 1) {
+          isAssembling = false;
+          statusText.textContent = mode === 'idle' ? 'CORE: ONLINE' : mode.toUpperCase() + ' // ACTIVE';
+          if (!micActive) statusSub.textContent = 'HUMANOID VIEW';
+        }
       }
 
       const ease = 1 - Math.pow(1 - progress, 3);
 
-      // Clear with deep dark blue-black matching the photo screen
-      ctx.fillStyle = '#050b14';
+      // Clear with deep dark blue-black radial gradient
+      const bgGrad = ctx.createRadialGradient(W * 0.5, H * 0.48, 0, W * 0.5, H * 0.48, Math.max(W, H) * 0.7);
+      bgGrad.addColorStop(0, '#071324');
+      bgGrad.addColorStop(0.58, '#030812');
+      bgGrad.addColorStop(1, '#010307');
+      ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, W, H);
 
-      // Figure scale & center
       const figH = Math.min(H * 0.80, W * 0.92);
       const cx = W * 0.5;
       const topY = (H - figH) * 0.52;
+      const faceY = topY + figH * 0.275;
 
-      // Soft ambient blue aura behind bust
+      // -----------------------------------------
+      // BACKGROUND ENVIRONMENT (Radar Rings + Flowing Side Energy Waves)
+      // -----------------------------------------
+      const envReveal = Math.max(0, (ease - 0.25) / 0.75);
+
+      // A. Flowing Side Energy Wave Mountains (cyan + golden lines)
+      const numWaveRows = 16;
+      const waveSegs = 72;
+      const wSpeed = (mode === 'speaking' ? 2.8 : mode === 'thinking' ? 2.1 : 1.15) + voiceLevel * 2.5;
+      const wAmpBoost = 1 + voiceLevel * 1.15;
+
+      ctx.lineWidth = 1.1;
+      for (let r = 0; r < numWaveRows; r++) {
+        const rowNorm = r / (numWaveRows - 1);
+        const yBase = topY + figH * (0.46 + rowNorm * 0.36);
+        const isGold = r % 3 === 1;
+        const alpha = (0.14 + rowNorm * 0.24 + voiceLevel * 0.14) * envReveal;
+
+        ctx.beginPath();
+        for (let s = 0; s <= waveSegs; s++) {
+          const u = s / waveSegs; // 0..1 across full screen width
+          const x = u * W;
+          const distCenter = Math.abs(x - cx) / (figH * 0.28);
+          const centerMask = Math.min(1, Math.pow(distCenter, 1.45));
+          const h =
+            (Math.sin(u * 10.5 + elapsed * wSpeed + r * 0.45) * figH * 0.055 +
+             Math.cos(u * 17.0 - elapsed * wSpeed * 0.7 + r * 0.3) * figH * 0.032) *
+            centerMask * wAmpBoost;
+
+          if (s === 0) ctx.moveTo(x, yBase + h);
+          else ctx.lineTo(x, yBase + h);
+        }
+
+        if (isGold) {
+          ctx.strokeStyle = `rgba(255, 184, 52, ${alpha * 0.85})`;
+        } else {
+          ctx.strokeStyle = `rgba(20, 175, 255, ${alpha})`;
+        }
+        ctx.stroke();
+      }
+
+      // B. Concentric Rotating HUD Radar Rings behind the head
+      ctx.save();
+      ctx.translate(cx, faceY);
+      radarRings.forEach(ring => {
+        const rad = ring.rFactor * figH;
+        const rot = elapsed * (ring.speed + Math.sign(ring.speed) * voiceLevel * 0.35);
+        ctx.rotate(rot);
+        ctx.beginPath();
+        ctx.arc(0, 0, rad, 0, ring.full ? Math.PI * 2 : Math.PI * 1.35);
+        ctx.strokeStyle = ring.color + ((ring.op + voiceLevel * 0.12) * envReveal) + ')';
+        ctx.lineWidth = ring.full ? 1.1 : 1.5;
+        ctx.stroke();
+        ctx.rotate(-rot);
+      });
+      ctx.restore();
+
+      // -----------------------------------------
+      // HUMAN BODY (Exact silhouette, unchanged)
+      // -----------------------------------------
       const auraGrad = ctx.createRadialGradient(cx, topY + figH * 0.45, figH * 0.05, cx, topY + figH * 0.45, figH * 0.62);
       auraGrad.addColorStop(0, 'rgba(0, 150, 255, 0.16)');
       auraGrad.addColorStop(0.55, 'rgba(0, 90, 200, 0.07)');
@@ -297,8 +393,10 @@
       ctx.fill();
 
       // 2. Warm amber/orange face core glow
-      const faceY = topY + figH * 0.275;
-      const speakPulse = (mode === 'speaking' ? Math.sin(elapsed * 9.5) * 0.14 : Math.sin(elapsed * 2.0) * 0.05) + voiceLevel * 0.35;
+      const speakPulse =
+        (mode === 'speaking' ? Math.sin(elapsed * 9.5) * 0.14 :
+         mode === 'thinking' ? Math.sin(elapsed * 5.2) * 0.10 :
+         Math.sin(elapsed * 2.0) * 0.05) + voiceLevel * 0.35;
       const faceR = figH * 0.165 * (1 + speakPulse);
       const faceGrad = ctx.createRadialGradient(cx, faceY, 4, cx, faceY, faceR);
       faceGrad.addColorStop(0, `rgba(255, 225, 110, ${0.95 * ease})`);
@@ -310,7 +408,7 @@
       ctx.ellipse(cx, faceY, faceR * 0.92, faceR * 0.68, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // 3. Draw crisp horizontal glowing contour lines across head, neck, and shoulders
+      // 3. Crisp horizontal glowing contour lines across head, neck, and shoulders
       const totalLines = 58;
       ctx.lineCap = 'round';
       for (let i = 0; i < totalLines; i++) {
@@ -325,10 +423,9 @@
 
         ctx.beginPath();
         for (let s = 0; s <= segs; s++) {
-          const u = (s / segs) * 2 - 1; // -1..1
+          const u = (s / segs) * 2 - 1;
           const x = cx + u * xSpan;
 
-          // Subtle curve downward at shoulders/chest and slight wave across face
           let yOff = 0;
           if (t < 0.45) {
             yOff = -Math.cos(u * Math.PI * 0.5) * figH * 0.012;
@@ -337,10 +434,9 @@
             yOff = Math.pow(Math.abs(u), 1.6) * figH * 0.075 * chestFactor;
           }
 
-          // Speaking ripple across the face core
           const distFace = Math.hypot((x - cx) / (figH * 0.14), (yBase - faceY) / (figH * 0.11));
           if (distFace < 1) {
-            const amp = (mode === 'speaking' ? 3.5 : 1.0) + voiceLevel * 6.5;
+            const amp = (mode === 'speaking' ? 3.5 : mode === 'thinking' ? 2.0 : 1.0) + voiceLevel * 6.5;
             yOff += Math.sin(elapsed * 6.5 + i * 0.6 + u * 4) * amp * (1 - distFace);
           }
 
@@ -348,7 +444,6 @@
           else ctx.lineTo(x, yBase + yOff);
         }
 
-        // Line gradient: bright cyan edges, glowing amber across the face center
         const lineGrad = ctx.createLinearGradient(cx - xSpan, yBase, cx + xSpan, yBase);
         const faceMix = Math.max(0, 1 - Math.abs(t - 0.275) / 0.13);
         if (faceMix > 0.05) {
