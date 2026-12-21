@@ -30,6 +30,26 @@
       display: block;
     }
 
+    #cam-video {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      width: 104px;
+      height: 78px;
+      object-fit: cover;
+      border: 1px solid rgba(0, 212, 255, 0.5);
+      border-radius: 6px;
+      z-index: 12;
+      opacity: 0;
+      pointer-events: none;
+      transform: scaleX(-1);
+      transition: opacity 0.3s ease;
+    }
+
+    #cam-video.visible {
+      opacity: 0.82;
+    }
+
     /* Upper-right minimal status matching the video/photo */
     .hud-status {
       position: fixed;
@@ -69,6 +89,9 @@
       background: rgba(3, 9, 18, 0.62);
       backdrop-filter: blur(8px);
       border-radius: 6px;
+      max-width: 96vw;
+      flex-wrap: wrap;
+      justify-content: center;
     }
 
     .hud-btn {
@@ -107,6 +130,7 @@
 </head>
 <body>
   <canvas id="canvas"></canvas>
+  <video id="cam-video" playsinline muted autoplay></video>
 
   <div class="hud-status">
     <div class="hud-status-line" id="status-text">ASSEMBLING... 0%</div>
@@ -117,15 +141,64 @@
     <button class="hud-btn active" data-mode="idle">Idle</button>
     <button class="hud-btn" data-mode="thinking">Thinking</button>
     <button class="hud-btn" data-mode="speaking">Speaking</button>
+    <button class="hud-btn" id="btn-cam">Eye Track</button>
     <button class="hud-btn amber" id="btn-mic">Mic Glow</button>
     <button class="hud-btn amber" id="btn-replay">Replay</button>
   </div>
+
+  <!-- Real Eye & Head Tracking via MediaPipe Face Landmarker -->
+  <script type="module">
+    import {
+      FaceLandmarker,
+      FilesetResolver
+    } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+    window._ApexEyeTracker = {
+      landmarker: null,
+      loading: false,
+      ready: false,
+      async init() {
+        if (this.ready || this.loading) return;
+        this.loading = true;
+        try {
+          const filesetResolver = await FilesetResolver.forVisionTasks(
+            "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+          );
+          this.landmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
+            baseOptions: {
+              modelAssetPath:
+                "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+              delegate: "GPU"
+            },
+            outputFaceBlendshapes: true,
+            runningMode: "VIDEO",
+            numFaces: 1
+          });
+          this.ready = true;
+        } catch (e) {
+          console.error("MediaPipe init error:", e);
+        } finally {
+          this.loading = false;
+        }
+      },
+      detect(videoEl, timestampMs) {
+        if (!this.ready || !this.landmarker || videoEl.readyState < 2) return null;
+        try {
+          return this.landmarker.detectForVideo(videoEl, timestampMs);
+        } catch (e) {
+          return null;
+        }
+      }
+    };
+  </script>
 
   <script>
     const canvas = document.getElementById('canvas');
     const ctx = canvas.getContext('2d');
     const statusText = document.getElementById('status-text');
     const statusSub = document.getElementById('status-sub');
+    const camVideo = document.getElementById('cam-video');
+    const btnCam = document.getElementById('btn-cam');
     const btnMic = document.getElementById('btn-mic');
 
     let W = 0, H = 0, dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -140,6 +213,64 @@
     }
     window.addEventListener('resize', resize);
     resize();
+
+    // Camera tracking state (pointer fallback + MediaPipe face/eye tracking)
+    let camActive = false, camStream = null, lastVideoTime = -1;
+    let targetLookX = 0, targetLookY = 0;
+    let currentLookX = 0, currentLookY = 0;
+
+    window.addEventListener('pointermove', (e) => {
+      if (!camActive) {
+        targetLookX = ((e.clientX / window.innerWidth) - 0.5) * 1.0;
+        targetLookY = ((e.clientY / window.innerHeight) - 0.5) * 0.6;
+      }
+    });
+
+    btnCam.addEventListener('click', async () => {
+      if (camActive) {
+        camActive = false;
+        btnCam.classList.remove('active');
+        camVideo.classList.remove('visible');
+        if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+        statusSub.textContent = 'EYE TRACK: OFF';
+        return;
+      }
+      try {
+        statusSub.textContent = 'LOADING EYE AI...';
+        camStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 } },
+          audio: false
+        });
+        camVideo.srcObject = camStream;
+        await camVideo.play();
+        camActive = true;
+        btnCam.classList.add('active');
+        camVideo.classList.add('visible');
+
+        if (window._ApexEyeTracker) {
+          await window._ApexEyeTracker.init();
+          statusSub.textContent = window._ApexEyeTracker.ready
+            ? 'EYE TRACK: ACTIVE'
+            : 'EYE AI FAILED';
+        }
+      } catch (err) {
+        statusSub.textContent = 'CAM DENIED / HTTPS';
+      }
+    });
+
+    function sampleEyeTracking() {
+      if (!camActive || !window._ApexEyeTracker || !window._ApexEyeTracker.ready) return;
+      if (camVideo.currentTime === lastVideoTime) return;
+      lastVideoTime = camVideo.currentTime;
+
+      const results = window._ApexEyeTracker.detect(camVideo, performance.now());
+      if (!results || !results.faceLandmarks || results.faceLandmarks.length === 0) return;
+
+      const lm = results.faceLandmarks[0];
+      const nose = lm[1];
+      targetLookX = (0.5 - nose.x) * 2.2;
+      targetLookY = (nose.y - 0.5) * 1.4;
+    }
 
     // Exact silhouette half-width function matching the reference photo
     function getHalfWidth(t) {
@@ -284,7 +415,12 @@
       lastTime = now;
       const elapsed = now / 1000;
 
+      sampleEyeTracking();
       sampleMic();
+
+      // Smoothly interpolate camera/pointer tracking offset
+      currentLookX += (targetLookX - currentLookX) * 0.12;
+      currentLookY += (targetLookY - currentLookY) * 0.12;
 
       if (isAssembling) {
         progress = Math.min(1, progress + dt / 2.6);
@@ -292,7 +428,7 @@
         if (progress >= 1) {
           isAssembling = false;
           statusText.textContent = mode === 'idle' ? 'CORE: ONLINE' : mode.toUpperCase() + ' // ACTIVE';
-          if (!micActive) statusSub.textContent = 'HUMANOID VIEW';
+          if (!micActive && !camActive) statusSub.textContent = 'HUMANOID VIEW';
         }
       }
 
@@ -307,8 +443,8 @@
       ctx.fillRect(0, 0, W, H);
 
       const figH = Math.min(H * 0.80, W * 0.92);
-      const cx = W * 0.5;
-      const topY = (H - figH) * 0.52;
+      const cx = W * 0.5 + currentLookX * figH * 0.05;
+      const topY = (H - figH) * 0.52 + currentLookY * figH * 0.03;
       const faceY = topY + figH * 0.275;
 
       // -----------------------------------------
@@ -331,7 +467,7 @@
 
         ctx.beginPath();
         for (let s = 0; s <= waveSegs; s++) {
-          const u = s / waveSegs; // 0..1 across full screen width
+          const u = s / waveSegs;
           const x = u * W;
           const distCenter = Math.abs(x - cx) / (figH * 0.28);
           const centerMask = Math.min(1, Math.pow(distCenter, 1.45));
@@ -392,20 +528,22 @@
       ctx.arc(chestX, chestY, figH * 0.18 * chestPulse, 0, Math.PI * 2);
       ctx.fill();
 
-      // 2. Warm amber/orange face core glow
+      // 2. Warm amber/orange face core glow (tracks subtly with eyes/head)
+      const faceCoreX = cx + currentLookX * figH * 0.04;
+      const faceCoreY = faceY + currentLookY * figH * 0.025;
       const speakPulse =
         (mode === 'speaking' ? Math.sin(elapsed * 9.5) * 0.14 :
          mode === 'thinking' ? Math.sin(elapsed * 5.2) * 0.10 :
          Math.sin(elapsed * 2.0) * 0.05) + voiceLevel * 0.35;
       const faceR = figH * 0.165 * (1 + speakPulse);
-      const faceGrad = ctx.createRadialGradient(cx, faceY, 4, cx, faceY, faceR);
+      const faceGrad = ctx.createRadialGradient(faceCoreX, faceCoreY, 4, faceCoreX, faceCoreY, faceR);
       faceGrad.addColorStop(0, `rgba(255, 225, 110, ${0.95 * ease})`);
       faceGrad.addColorStop(0.32, `rgba(255, 145, 0, ${0.88 * ease})`);
       faceGrad.addColorStop(0.68, `rgba(255, 95, 0, ${0.28 * ease})`);
       faceGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = faceGrad;
       ctx.beginPath();
-      ctx.ellipse(cx, faceY, faceR * 0.92, faceR * 0.68, 0, 0, Math.PI * 2);
+      ctx.ellipse(faceCoreX, faceCoreY, faceR * 0.92, faceR * 0.68, 0, 0, Math.PI * 2);
       ctx.fill();
 
       // 3. Crisp horizontal glowing contour lines across head, neck, and shoulders
@@ -434,7 +572,7 @@
             yOff = Math.pow(Math.abs(u), 1.6) * figH * 0.075 * chestFactor;
           }
 
-          const distFace = Math.hypot((x - cx) / (figH * 0.14), (yBase - faceY) / (figH * 0.11));
+          const distFace = Math.hypot((x - faceCoreX) / (figH * 0.14), (yBase - faceCoreY) / (figH * 0.11));
           if (distFace < 1) {
             const amp = (mode === 'speaking' ? 3.5 : mode === 'thinking' ? 2.0 : 1.0) + voiceLevel * 6.5;
             yOff += Math.sin(elapsed * 6.5 + i * 0.6 + u * 4) * amp * (1 - distFace);
