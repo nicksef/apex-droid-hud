@@ -1,0 +1,18 @@
+{
+  "name": "Droid",
+  "short_name": "Droid",
+  "description": "A.P.E.X. Intelligence — Humanoid Interface",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#040911",
+  "theme_color": "#040911",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
