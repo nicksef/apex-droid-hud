@@ -3,7 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>A.P.E.X. Intelligence — Humanoid Interface</title>
+  <title>Droid</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Droid" />
+  <meta name="theme-color" content="#040911" />
   <style>
     * {
       margin: 0;
@@ -50,7 +56,6 @@
       opacity: 0.82;
     }
 
-    /* Upper-right minimal status matching the video/photo */
     .hud-status {
       position: fixed;
       right: 10vw;
@@ -146,7 +151,6 @@
     <button class="hud-btn amber" id="btn-replay">Replay</button>
   </div>
 
-  <!-- Real Eye & Head Tracking via MediaPipe Face Landmarker -->
   <script type="module">
     import {
       FaceLandmarker,
@@ -214,7 +218,6 @@
     window.addEventListener('resize', resize);
     resize();
 
-    // Camera tracking state (pointer fallback + MediaPipe face/eye tracking)
     let camActive = false, camStream = null, lastVideoTime = -1;
     let targetLookX = 0, targetLookY = 0;
     let currentLookX = 0, currentLookY = 0;
@@ -272,7 +275,6 @@
       targetLookY = (nose.y - 0.5) * 1.4;
     }
 
-    // Exact silhouette half-width function matching the reference photo
     function getHalfWidth(t) {
       if (t < 0 || t > 1) return 0;
       if (t < 0.16) {
@@ -296,7 +298,6 @@
       }
     }
 
-    // Concentric HUD radar rings behind the head
     const radarRings = [
       { rFactor: 0.23, op: 0.28, color: 'rgba(56, 207, 255,', full: true,  speed:  0.14 },
       { rFactor: 0.28, op: 0.17, color: 'rgba(34, 153, 238,', full: false, speed: -0.18 },
@@ -304,7 +305,6 @@
       { rFactor: 0.41, op: 0.12, color: 'rgba(34, 136, 221,', full: false, speed: -0.22 }
     ];
 
-    // Mist particles around the silhouette edge
     const mistParticles = [];
     for (let i = 0; i < 650; i++) {
       const t = Math.random() * 0.99;
@@ -322,7 +322,6 @@
       });
     }
 
-    // Floating sparks rising above the head
     const topParticles = [];
     for (let i = 0; i < 160; i++) {
       topParticles.push({
@@ -334,7 +333,6 @@
       });
     }
 
-    // Golden lightning vein paths rising from chest core into neck
     const veinPaths = [
       [[0, 0.90], [-0.01, 0.81], [0.008, 0.73], [-0.015, 0.65], [0.0, 0.57]],
       [[0, 0.90], [0.018, 0.81], [0.042, 0.73], [0.068, 0.66], [0.055, 0.59]],
@@ -345,7 +343,6 @@
       [[0.008, 0.73], [-0.024, 0.68], [-0.032, 0.61]]
     ];
 
-    // Mode & Mic State
     let mode = 'idle';
     let progress = 0;
     let isAssembling = true;
@@ -418,7 +415,6 @@
       sampleEyeTracking();
       sampleMic();
 
-      // Smoothly interpolate camera/pointer tracking offset
       currentLookX += (targetLookX - currentLookX) * 0.12;
       currentLookY += (targetLookY - currentLookY) * 0.12;
 
@@ -434,7 +430,6 @@
 
       const ease = 1 - Math.pow(1 - progress, 3);
 
-      // Clear with deep dark blue-black radial gradient
       const bgGrad = ctx.createRadialGradient(W * 0.5, H * 0.48, 0, W * 0.5, H * 0.48, Math.max(W, H) * 0.7);
       bgGrad.addColorStop(0, '#071324');
       bgGrad.addColorStop(0.58, '#030812');
@@ -447,12 +442,8 @@
       const topY = (H - figH) * 0.52 + currentLookY * figH * 0.03;
       const faceY = topY + figH * 0.275;
 
-      // -----------------------------------------
-      // BACKGROUND ENVIRONMENT (Radar Rings + Flowing Side Energy Waves)
-      // -----------------------------------------
       const envReveal = Math.max(0, (ease - 0.25) / 0.75);
 
-      // A. Flowing Side Energy Wave Mountains (cyan + golden lines)
       const numWaveRows = 16;
       const waveSegs = 72;
       const wSpeed = (mode === 'speaking' ? 2.8 : mode === 'thinking' ? 2.1 : 1.15) + voiceLevel * 2.5;
@@ -488,7 +479,6 @@
         ctx.stroke();
       }
 
-      // B. Concentric Rotating HUD Radar Rings behind the head
       ctx.save();
       ctx.translate(cx, faceY);
       radarRings.forEach(ring => {
@@ -504,9 +494,6 @@
       });
       ctx.restore();
 
-      // -----------------------------------------
-      // HUMAN BODY (Exact silhouette, unchanged)
-      // -----------------------------------------
       const auraGrad = ctx.createRadialGradient(cx, topY + figH * 0.45, figH * 0.05, cx, topY + figH * 0.45, figH * 0.62);
       auraGrad.addColorStop(0, 'rgba(0, 150, 255, 0.16)');
       auraGrad.addColorStop(0.55, 'rgba(0, 90, 200, 0.07)');
@@ -514,7 +501,6 @@
       ctx.fillStyle = auraGrad;
       ctx.fillRect(0, 0, W, H);
 
-      // 1. Bright electric-blue chest core glow
       const chestX = cx;
       const chestY = topY + figH * 0.90;
       const chestPulse = 1 + Math.sin(elapsed * 2.4) * 0.08 + voiceLevel * 0.2;
@@ -528,7 +514,6 @@
       ctx.arc(chestX, chestY, figH * 0.18 * chestPulse, 0, Math.PI * 2);
       ctx.fill();
 
-      // 2. Warm amber/orange face core glow (tracks subtly with eyes/head)
       const faceCoreX = cx + currentLookX * figH * 0.04;
       const faceCoreY = faceY + currentLookY * figH * 0.025;
       const speakPulse =
@@ -546,7 +531,6 @@
       ctx.ellipse(faceCoreX, faceCoreY, faceR * 0.92, faceR * 0.68, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // 3. Crisp horizontal glowing contour lines across head, neck, and shoulders
       const totalLines = 58;
       ctx.lineCap = 'round';
       for (let i = 0; i < totalLines; i++) {
@@ -603,7 +587,6 @@
         ctx.stroke();
       }
 
-      // 4. Outer glowing cyan silhouette rim
       ctx.save();
       ctx.shadowColor = '#00c8ff';
       ctx.shadowBlur = 18;
@@ -622,7 +605,6 @@
       });
       ctx.restore();
 
-      // 5. Golden branching neural lightning veins from chest core into neck
       ctx.save();
       ctx.shadowColor = '#ffaa00';
       ctx.shadowBlur = 14;
@@ -641,7 +623,6 @@
       });
       ctx.restore();
 
-      // 6. Dissipating cyan mist particles along edges
       ctx.fillStyle = '#5ee7ff';
       mistParticles.forEach(p => {
         if (p.t > ease * 1.04) return;
@@ -654,7 +635,6 @@
         ctx.fill();
       });
 
-      // Rising crown particles
       topParticles.forEach(p => {
         const x = cx + p.nx * figH + Math.sin(elapsed * 0.9 + p.phase) * 4;
         const y = topY + p.t * figH + Math.cos(elapsed * 0.7 + p.phase) * 3;
